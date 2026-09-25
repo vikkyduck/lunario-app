@@ -91,6 +91,18 @@ export function newMoonBefore(ms) {
   return null;
 }
 
+/* ближайшее новолуние после ms, если оно наступит в пределах days суток; иначе null */
+function newMoonWithin(ms, days) {
+  const step = 0.25, end = jdOf(ms) + days;
+  let jd = jdOf(ms), e = elong(jd);
+  while (jd < end) {
+    const next = elong(jd + step);
+    if (e < 0 && next >= 0) return msOf(bisect(elong, jd, jd + step));
+    jd += step; e = next;
+  }
+  return null;
+}
+
 export function moonrisesBetween(fromMs, toMs, lat, lon) {
   const out = [];
   const step = 10 / 1440;                               // 10 минут
@@ -105,13 +117,30 @@ export function moonrisesBetween(fromMs, toMs, lat, lon) {
 }
 
 /* Номер лунного дня и его границы для момента nowMs в точке (lat, lon).
-   Восхода может не быть несколько суток (полярные широты) — тогда to = null. */
+   Последний день цикла (29-й или 30-й) кончается не восходом, а новолунием: если Луна взошла незадолго до новолуния,
+   следующий восход будет уже во 2-м дне, и 1-й иначе выпадал бы из списка дней суток (так было 11.09.2026 в Москве:
+   восход 06:05, новолуние 06:27 — вместо «29, 30, 1» выходило «29, 30», и 30-й тянулся до восхода 12 сентября).
+   Восхода может не быть несколько суток (полярные широты) — тогда to = null, если новолуние не ближе. */
 export function lunarDay(nowMs, lat, lon) {
   const nm = newMoonBefore(nowMs);
   if (nm == null) return null;
   const rises = moonrisesBetween(nm, nowMs, lat, lon).filter((t) => t > nm && t <= nowMs);
-  const after = moonrisesBetween(nowMs, nowMs + 4 * 864e5, lat, lon);
-  return { n: Math.min(30, rises.length + 1), from: rises.length ? rises[rises.length - 1] : nm, to: after[0] || null, newMoon: nm };
+  const rise = moonrisesBetween(nowMs, nowMs + 4 * 864e5, lat, lon)[0] || null;
+  const next = newMoonWithin(nowMs, 4);
+  return { n: Math.min(30, rises.length + 1), from: rises.length ? rises[rises.length - 1] : nm, to: next && (!rise || next < rise) ? next : rise, newMoon: nm };
+}
+
+/* Лунные дни, которые идут в интервале [fromMs, toMs), по порядку: для календарных суток обычно два,
+   в день новолуния три (29 → 30 → 1), изредка один. Следующий день берется через секунду после конца предыдущего —
+   даже 1-й лунный день в несколько минут (Петербург, 11.09.2026: новолуние 06:27, восход 06:33) не выпадает */
+export function lunarDaysBetween(fromMs, toMs, lat, lon) {
+  const out = []; let t = fromMs;
+  for (let i = 0; i < 4 && t < toMs; i++) {
+    const ld = lunarDay(t, lat, lon); if (!ld) break;
+    out.push(ld);
+    if (!ld.to) break; t = ld.to + 1000;
+  }
+  return out;
 }
 
 /* Фазы Луны в интервале [fromMs, toMs]: новолуние (0°), первая четверть (90°), полнолуние (180°), последняя четверть (270°).

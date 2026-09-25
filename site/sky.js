@@ -1,28 +1,15 @@
-import {CONSTELLATIONS} from './constellations.js?v=118';
-import {MOSCOW, observer, visibleSky} from './sky-model.js?v=118';
+import {CONSTELLATIONS} from './constellations.js?v=119';
+import {MOSCOW, observer, visibleSky} from './sky-model.js?v=119';
 
 const canvas=document.getElementById('sky');
 const ctx=canvas?.getContext('2d');
 const motion=matchMedia('(prefers-reduced-motion: reduce)');
 let place=MOSCOW, timer, busy=false, measuredAt=0, permission, width=0, height=0, generation=0, profile=null;
-/* Откуда берем место — по убыванию приоритета: местоположение устройства, если доступ к геолокации уже дан → город из анкеты →
-   грубая точка по часовому поясу → Москва. Диалог геолокации сами не показываем; панели «Геолокация» в аккаунте нет
-   (решение владелицы 20.09) — место настраивается само. Координаты живут только в памяти страницы. */
-const TZ_PLACES={'Europe/Kaliningrad':[54.71,20.51,'Калининград'],'Europe/Moscow':[55.76,37.62,'Москва'],'Europe/Kirov':[58.6,49.66,'Киров'],
-  'Europe/Volgograd':[48.71,44.51,'Волгоград'],'Europe/Astrakhan':[46.35,48.04,'Астрахань'],'Europe/Saratov':[51.53,46.03,'Саратов'],
-  'Europe/Ulyanovsk':[54.31,48.4,'Ульяновск'],'Europe/Samara':[53.2,50.15,'Самара'],'Asia/Yekaterinburg':[56.84,60.6,'Екатеринбург'],
-  'Asia/Omsk':[54.99,73.37,'Омск'],'Asia/Novosibirsk':[55.03,82.92,'Новосибирск'],'Asia/Barnaul':[53.35,83.77,'Барнаул'],
-  'Asia/Tomsk':[56.5,84.97,'Томск'],'Asia/Novokuznetsk':[53.76,87.14,'Новокузнецк'],'Asia/Krasnoyarsk':[56.01,92.87,'Красноярск'],
-  'Asia/Irkutsk':[52.29,104.28,'Иркутск'],'Asia/Chita':[52.03,113.5,'Чита'],'Asia/Yakutsk':[62.03,129.73,'Якутск'],
-  'Asia/Vladivostok':[43.12,131.89,'Владивосток'],'Asia/Magadan':[59.56,150.8,'Магадан'],'Asia/Sakhalin':[46.96,142.74,'Южно-Сахалинск'],
-  'Asia/Kamchatka':[53.02,158.65,'Петропавловск-Камчатский'],'Asia/Anadyr':[64.73,177.5,'Анадырь'],'Europe/Minsk':[53.9,27.57,'Минск'],
-  'Europe/Kiev':[50.45,30.52,'Киев'],'Europe/Kyiv':[50.45,30.52,'Киев'],'Asia/Almaty':[43.24,76.93,'Алматы'],'Asia/Tashkent':[41.3,69.24,'Ташкент'],
-  'Asia/Bishkek':[42.87,74.59,'Бишкек'],'Asia/Yerevan':[40.18,44.51,'Ереван'],'Asia/Tbilisi':[41.69,44.8,'Тбилиси'],'Asia/Baku':[40.41,49.87,'Баку'],
-  'Europe/Chisinau':[47.01,28.86,'Кишинев'],'Asia/Dushanbe':[38.56,68.77,'Душанбе'],'Asia/Ashgabat':[37.96,58.33,'Ашхабад'],'Europe/Riga':[56.95,24.11,'Рига'],
-  'Europe/Vilnius':[54.69,25.28,'Вильнюс'],'Europe/Tallinn':[59.44,24.75,'Таллин'],'Asia/Jerusalem':[31.77,35.22,'Иерусалим'],'Europe/Istanbul':[41.01,28.98,'Стамбул'],
-  'Asia/Dubai':[25.2,55.27,'Дубай'],'Europe/Belgrade':[44.79,20.46,'Белград'],'Europe/Berlin':[52.52,13.4,'Берлин'],'Europe/Stockholm':[59.33,18.07,'Стокгольм']};
-function tzPlace(){ try{ const tz=Intl.DateTimeFormat().resolvedOptions().timeZone, p=TZ_PLACES[tz]; return p?{lat:p[0],lon:p[1],name:p[2],source:'tz'}:null; }catch{ return null; } }
-function fallbackPlace(){ return (profile&&Number.isFinite(profile.lat)&&Number.isFinite(profile.lon)?{lat:profile.lat,lon:profile.lon,name:profile.name||'',source:'profile'}:null) || tzPlace() || MOSCOW; }
+/* Откуда берем место: местоположение устройства, если доступ к геолокации уже дан → место с сервера (/api/me → place, backend/place.mjs:
+   город анкеты, пока устройство в его поясе, иначе опорный город пояса) → Москва. Одно правило с лунным днем — своей таблицы поясов здесь
+   больше нет. Диалог геолокации сами не показываем; панели «Геолокация» в аккаунте нет (решение владелицы 20.09) — место настраивается само.
+   Координаты устройства живут только в памяти страницы. */
+function fallbackPlace(){ return profile || MOSCOW; }
 
 function status(text) { document.querySelectorAll('[data-sky-place]').forEach(el=>el.textContent=text); }   /* подписи в разметке сейчас нет — остается для проверок */
 function placeLabel() {
@@ -92,7 +79,7 @@ async function locate(manual=false) {
   });
 }
 // Координаты устройства живут только в памяти страницы: ни API, ни аналитика, ни хранилище их не получают.
-function setProfile(p){ profile=p&&Number.isFinite(p.lat)&&Number.isFinite(p.lon)?{lat:p.lat,lon:p.lon,name:p.name||''}:null; if(place.source!=='device'){ place=fallbackPlace(); status(placeLabel()); resume(); } }
+function setProfile(p){ profile=p&&Number.isFinite(p.lat)&&Number.isFinite(p.lon)?{lat:p.lat,lon:p.lon,name:p.name||'',source:p.source||'profile'}:null; if(place.source!=='device'){ place=fallbackPlace(); status(placeLabel()); resume(); } }
 window.LunarioSky={locate,refresh:resume,setProfile};
 place=fallbackPlace();status(placeLabel());resume();
 window.addEventListener('resize',draw);

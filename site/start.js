@@ -43,6 +43,22 @@ function openFromUrl(href){
     }
   } catch (e) {}
 }
+/* Приложение на телефоне живет днями, не перезагружаясь: вернулись в него — сверяем пакет дня с часами. Раньше утром оставались вчерашние
+   лунный день, карта и настрой, а после восхода Луны — номер, который был при открытии. Наступили новые сутки — перезагрузка: день держат
+   многие экраны, черновики лежат на устройстве. Кончился лунный день — пакет дня заново, герой и панель показывают новый */
+async function refreshStaleDay(){
+  if (document.hidden || !onboarded() || !S.day || navigator.onLine === false) return;
+  const today = new Date().toLocaleDateString('sv-SE');   /* день устройства — тот же пояс, что уходит в X-Tz */
+  if (S.day.date !== today) {   /* одна перезагрузка на сутки: если сервер и устройство разошлись в дате (пояс не определился), по кругу не пойдем */
+    let again = false; try { again = sessionStorage.getItem('lun_day_reload') === today; sessionStorage.setItem('lun_day_reload', today); } catch (e) { again = true; }
+    if (!again) { location.reload(); return; }
+  }
+  if (!(Date.parse(S.day.lunar?.to || '') <= Date.now()) || refreshStaleDay.busy) return;
+  refreshStaleDay.busy = true;
+  try { const r = await api('/me'); S.day = r.day; paintHome(); paintLunar(); } catch (e) { /* не вышло — покажем прежнее, попробуем при следующем возврате */ }
+  finally { refreshStaleDay.busy = false; }
+}
+document.addEventListener('visibilitychange', refreshStaleDay);
 if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => {
   if (!e.data || e.data.type !== 'open') return;
   try { e.ports[0]?.postMessage('ok'); } catch (err) {}   /* ответ воркеру: адрес принят, перезагружать не нужно */
@@ -59,7 +75,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('mess
     }
     S.user=r.user; S.day=r.day; S.mood=r.mood; S.moods=r.moods||(r.mood?[r.mood]:[]); S.memory=r.memory||{}; S.mailReady=!!r.mailReady; S.localPreview=!!r.localPreview; S.catalogV=r.catalogV||1;S.ui=r.ui||{};FEATURES=r.features||FEATURES;applyUi();initExperience(r.preferences);
     if (S.offlineAt) { const n = $('offline-note'); if (n) { n.hidden = false; n.textContent = `Без связи · показываем то, что было на ${new Date(S.offlineAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}${r.day?.date !== new Date().toLocaleDateString('sv-SE') ? ', ' + fmtDay(r.day?.date) : ''}`; } }
-    try{ if(r.user&&r.user.lat!=null) window.LunarioSky?.setProfile({lat:r.user.lat,lon:r.user.lon,name:r.user.city||''}); }catch(e){}
+    try{ window.LunarioSky?.setProfile(r.place); }catch(e){}   /* место — с сервера (place.mjs), то же, по которому считается лунный день */
     registerWebMcp();
     try{ if(/[?&]app=1/.test(location.search)) localStorage.setItem('lun_app','1'); }catch(e){}
     if(isStaff(r.user) && !inApp() && !/[?&]preview=/.test(location.search)){ location.replace('/app/cabinet'); return; }   /* предпросмотр из кабинета — остаемся в приложении */

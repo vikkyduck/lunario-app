@@ -555,6 +555,8 @@ function lunarChipLabel(x){
   const before=lunarDateOf(x.from)!==S.day.date, after=!x.to||lunarDateOf(x.to)!==S.day.date;
   return `${ordinal(x.n)}${before&&x.to?' · до '+lunarTime(x.to):after?' · с '+lunarTime(x.from):' · '+lunarTime(x.from)+'–'+lunarTime(x.to)}`;
 }
+/* по какому месту посчитан день (place.mjs): лунный день начинается с восхода Луны, в другом городе номер может быть другим */
+const lunarPlaceNote=(p)=>`Восход Луны — ${p.name}${p.source==='tz'?' (по часовому поясу)':p.source==='profile'?' (город из анкеты)':''}`;
 function lunarSelect(n){ lunarSel=Number(n)||0; hap(); paintLunarWidget(); }
 function paintLunarWidget(){
   const l=S.day?.lunar,box=$('ln-box');if(!box)return;
@@ -565,7 +567,7 @@ function paintLunarWidget(){
   const when=!sel?lunarPeriodCompact(l):n===curN?lunarPeriodCompact({to:sel.to,period:l.period}):Date.parse(sel.from)>Date.now()?`Начнется в ${lunarTime(sel.from)}`:`Закончился в ${lunarTime(sel.to)}`;
   const tabs=days.length>1?`<div class="chips flow ln-today" role="group" aria-label="Лунные дни этих суток">${days.map(x=>`<button data-on="click:lunarSelect-a0" data-a0="${x.n}" type="button" class="chip${x.n===n?' on':''}" aria-pressed="${x.n===n}">${lunarChipLabel(x)}</button>`).join('')}</div>`:'';
   const id=regRes({type:'lunar',get l(){return lunarInfoFor(n);},day:S.day.date});   /* открытка берет карточку дня в момент сборки — когда справочник уже загружен */
-  box.innerHTML=`${tabs}<div class="lunar-heading"><h3>${ordinal(n)} лунный день</h3>${info.title?`<p class="practice-question">${esc(info.title)}</p>`:''}<p>${esc(when)}</p></div>
+  box.innerHTML=`${tabs}<div class="lunar-heading"><h3>${ordinal(n)} лунный день</h3>${info.title?`<p class="practice-question">${esc(info.title)}</p>`:''}<p>${esc(when)}</p>${l.place?.name?`<p class="hint mt-1">${esc(lunarPlaceNote(l.place))}</p>`:''}</div>
     ${info.advice?`<div class="card practice-card"><h3>Рекомендация</h3><p>${esc(info.advice)}</p><p class="hint mt-2">${esc(ui('material.frame','Это образ дня, а не факт о вас: что из этого вы правда замечаете сегодня — а что совсем не про вас?'))}</p></div>`:''}
     <div id="ln-art"><p class="hint">Загружаем главу справочника…</p></div>${actionsHtml(id)}
     <details class="lunar-library"><summary>Все 30 лунных дней</summary><div id="ln-days"></div><div id="ln-preview"></div><div id="ln-ref"></div></details>`;

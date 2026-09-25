@@ -111,8 +111,15 @@ export async function checkRegressions({ browser, base, owner, codeFor }) {
     assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#t-moods .quick-mood.on')].map((b) => b.dataset.a0)), ['quick:tired'], 'tapping a highlighted mood removes only it');
     assert.deepEqual((await owner.json('/day')).moods, ['quick:tired']);
     await page.evaluate(() => closeWidget());
+    /* приложение вернули из фона: кончился лунный день — пакет дня заново и герой с новым номером; наступили новые сутки — одна перезагрузка, не по кругу */
+    await page.evaluate(() => { go('home'); Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); S.day.lunar = { ...S.day.lunar, n: 0, to: new Date(Date.now() - 60000).toISOString() }; paintHome(); document.dispatchEvent(new Event('visibilitychange')); });
+    await page.waitForFunction(() => S.day.lunar.n > 0 && document.getElementById('hero-phase').textContent.includes(S.day.lunar.n + '-'), null, { timeout: 5000 });
+    await page.evaluate(() => { sessionStorage.removeItem('lun_day_reload'); window.__stay = 1; S.day.date = '2000-01-01'; document.dispatchEvent(new Event('visibilitychange')); });
+    await page.waitForFunction(() => !window.__stay && S.day && S.day.date === new Date().toLocaleDateString('sv-SE'), null, { timeout: 10000 });
+    await page.evaluate(() => { window.__stay = 1; Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); S.day.date = '2000-01-01'; document.dispatchEvent(new Event('visibilitychange')); });
+    await page.waitForTimeout(800); assert.equal(await page.evaluate(() => window.__stay), 1, 'a date mismatch reloads once per day, not in a loop');
     assert.deepEqual(errors, [], 'no page errors during the regressions');
-    console.log('PASS: browser regressions — cross-screen gratitude edit, deleted answer, lost response + edit, cancelled card pick, drafts after history clearing, delayed loads after clearing, week switch during a save (F05), several moods in the panel.');
+    console.log('PASS: browser regressions — cross-screen gratitude edit, deleted answer, lost response + edit, cancelled card pick, drafts after history clearing, delayed loads after clearing, week switch during a save (F05), several moods in the panel, stale day pack refreshed on return (lunar day ended, new day — one reload).');
   } finally { await ctx.close(); }
   await checkOnboardingWithMail({ browser, base, codeFor });
 }

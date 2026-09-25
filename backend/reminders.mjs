@@ -12,8 +12,9 @@ import { lunarDay } from './lunar.mjs';
 import { sendPush } from './push.mjs';
 import * as C from './content.mjs';
 import { preferences } from './experience.mjs';
-import { MSK, MOSCOW, dayIn, plural } from './util.mjs';
+import { MSK, dayIn, plural } from './util.mjs';
 import { validTz, userDay, localMoment } from './clock.mjs';
+import { placeOf } from './place.mjs';
 
 export const FEATURES = {
   morning: { title: 'Утро',    hint: 'Настрой дня и то, что вы выбрали на «Сегодня»',      time: '09:00', freq: 'daily',  weekday: 7, url: '/app/?open=today' },
@@ -149,7 +150,7 @@ function morningNotification(u, d, atMs, tz) {
     if (k === 'dayrune' && pack.rune) lines.push(`Руна дня — ${pack.rune.name}${pack.rune.keyword ? ': ' + pack.rune.keyword : ''}`);
     if (k === 'sky' && pack.sky) lines.push(`Планеты — ${pack.sky.title}`);   /* то же событие, что задает тему и стоит на плитке */
     if (k === 'day' && pack.forecast) lines.push(`${pack.forecast.title} — ${firstSentence(pack.forecast.text)}`);
-    if (k === 'lunar') { const ld = lunarDay(atMs, u.lat ?? MOSCOW.lat, u.lon ?? MOSCOW.lon); if (ld) { const [name, advice] = C.LUNAR_DAYS[ld.n - 1] || ['', '']; const topic = lunarTopicLine(u, ld.n); lines.push(`${ld.n}-й лунный день · ${name} — ${topic ? topic.text : firstSentence(advice)}`); } }
+    if (k === 'lunar') { const at = placeOf(u, tz), ld = lunarDay(atMs, at.lat, at.lon);   /* то же место, что на «Сегодня» (place.mjs) */ if (ld) { const [name, advice] = C.LUNAR_DAYS[ld.n - 1] || ['', '']; const topic = lunarTopicLine(u, ld.n); lines.push(`${ld.n}-й лунный день · ${name} — ${topic ? topic.text : firstSentence(advice)}`); } }
     if (k === 'tone' && pack.question) lines.push(`Вопрос дня — ${pack.question}`);
   }
   const title = pack.set ? pack.set.text : tpl('morning-пусто').title;

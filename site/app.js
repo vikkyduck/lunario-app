@@ -75,7 +75,7 @@ function go(v){
   if(v==='account')XP.scroll.account=0;   /* открывается по кружку с любой вкладки — начинаем с шапки, а не с прошлой прокрутки */
   if(v==='home')window.tourMaybe?.();   /* подсказки по приложению — один раз, на «Сегодня» */
   restoreScroll(v);
-  if(v==='home' && S.user?.onboarded){refreshHomeStatus();paintLunar();loadPushNote();paintYesterday();}
+  if(v==='home' && S.user?.onboarded){refreshHomeStatus();paintLunar();loadPushNote();paintYesterday();window.refreshStaleDay?.();}   /* день или лунный день могли смениться, пока экран был открыт */
   if(v==='hello') paintHelloLive();
   if(v==='history') loadHistory();
   if(v==='about')loadAbout();

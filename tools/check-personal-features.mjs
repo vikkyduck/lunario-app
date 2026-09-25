@@ -959,6 +959,18 @@ try {
     assert.ok(r.ok && r.cards.length === 3 && !('left' in r), `Spread ${i + 1} succeeds without a quota`);
   }
   console.log('PASS: tarot spreads are unlimited; the API reports no quota.');
+  // ── Место «сейчас» (place.mjs): /api/me отдает place, лунный день посчитан по нему же; устройство в другом поясе — опорный город пояса;
+  //    приветствие — по поясу устройства, кэш раздельный на пояс ──
+  { const placeOwner=account(); await placeOwner.json('/me'); await placeOwner.json('/profile','POST',{name:'Место',birth:'1990-01-01',city:'Москва',consent:true});
+    const me=await placeOwner.json('/me');
+    assert.ok(me.place&&Number.isFinite(me.place.lat)&&me.place.name==='Москва'&&me.place.source==='profile','place in /api/me: '+JSON.stringify(me.place));
+    assert.deepEqual(me.day.lunar.place,{name:me.place.name,source:me.place.source},'the lunar day is computed for the same place');
+    const far=await (await placeOwner.raw('/me','GET',undefined,{'X-Tz':'Asia/Novosibirsk'})).json();
+    assert.ok(far.place.name==='Новосибирск'&&far.place.source==='tz'&&far.day.lunar.place.source==='tz','device in another zone — the zone city, not the birth city: '+JSON.stringify(far.place));
+    const hello=await fetch(base+'/api/hello',{headers:{'X-Tz':'Asia/Novosibirsk'}});
+    assert.equal((await hello.json()).lunar.n,far.day.lunar.n,'the welcome line counts the lunar day for the device zone');
+    assert.match(hello.headers.get('vary')||'',/X-Tz/i,'public cache of /api/hello is split by zone'); }
+  console.log('PASS: one «where now» rule — /api/me place, lunar day, device zone, welcome line.');
 
   // ── База знаний: папка документов из журнала — профиль пересобирается по анкете, совместимость ложится в «Тесты и совместимости», записи — после пересборки ──
   const askId = (await askOwner.json('/me')).user.id;

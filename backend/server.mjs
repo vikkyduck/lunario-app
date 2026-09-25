@@ -24,11 +24,12 @@ import { createMoods } from './moods.mjs';
 import { createReceipts } from './receipts.mjs';
 import { createMutation } from './mutation.mjs';
 import { validTz, userTz, userDay, localMoment } from './clock.mjs';
+import { placeOf, placeForTz } from './place.mjs';
 /* версия каталога — по дате последней правки текстов: экран перезапрашивает каталог, когда тексты обновились */
 const catalogVersion = () => { try { return String(Math.floor(Math.max(statSync(new URL('./content.mjs', import.meta.url)).mtimeMs, ...readdirSync(CONTENT_DIR).filter(f=>f.endsWith('.txt')).map(f=>statSync(join(CONTENT_DIR,f)).mtimeMs)) / 1000)); } catch { return '2026-09-15'; } };
 import { findCities, cityByName, tzOffsetMinutes } from './cities.mjs';
 import { sendMail, mailReady, loginMail, staffMail, deleteMail, verifySmtp } from './mailer.mjs';
-import { lunarDay, lunarPeriodText, moonState, moonPhasesBetween } from './lunar.mjs';
+import { lunarDay, lunarDaysBetween, lunarPeriodText, moonState, moonPhasesBetween } from './lunar.mjs';
 import { initCabinet, rolesFor, isAdmin, ADMIN_EMAILS, ROLES, staffList, staffSet, staffRemove, costAdd, costRemove, logError } from './cabinet.mjs';
 import { initReports, overview, report, userCard, REPORT_META, OVERVIEW_BLOCKS, getConfig, setConfig, resetConfig } from './reports.mjs';
 import * as W from './workspace.mjs';
@@ -330,7 +331,7 @@ function dayPack(u, day) {
     // освещенность диска, а не доля цикла: при фазе 0.65 диск освещен на 79 %, не на 65
     moonPct: moon.illumination,
     moonSign: moonSignNow(),                    // транзитная Луна сейчас: «в Рыбах»
-    moonNext: moonNext(u.tz || MSK),            // ближайшие новолуние и полнолуние — даты в поясе человека
+    moonNext: moonNext(userTz(u)),              // ближайшие новолуние и полнолуние — даты в поясе человека (устройство → анкета → Москва)
     card: cardOfDay(u, day),
     sign: sign ? sign.name : '',
     forecast: sign
@@ -362,15 +363,14 @@ function artWithSet(day, set) {
   return img ? { ...art, home: img } : art;
 }
 function artOf(day) { const t = Date.now(); if (artCache.day !== day || t - artCache.at > 6e4) { try { artCache.v = W.artForDay(day); } catch { artCache.v = {}; } artCache.day = day; artCache.at = t; } return artCache.v; }
-/* Лунный день считается по месту рождения из анкеты (там же часовой пояс);
-   без координат — Москва, как и все остальное время в приложении. */
+/* Лунный день — там, где человек сейчас (place.mjs: placeOf), время начала и конца — в его поясе; place — по какому месту считали */
 function lunarPack(u) {
   try {
-    const ld = lunarDay(Date.now(), u.lat ?? MOSCOW.lat, u.lon ?? MOSCOW.lon);
+    const place = placeOf(u), ld = lunarDay(Date.now(), place.lat, place.lon);
     if (!ld) return null;
     const [title, advice] = C.LUNAR_DAYS[ld.n - 1] || ['', ''];
     const info = C.LUNAR_INFO.find((d) => d.n === ld.n);   /* тема и картинка — на открытку; само описание экран берет из /api/lunar-days */
-    return { n: ld.n, from: new Date(ld.from).toISOString(), to: ld.to ? new Date(ld.to).toISOString() : null, period: lunarPeriodText(ld, u.tz || MSK), title, advice,
+    return { n: ld.n, from: new Date(ld.from).toISOString(), to: ld.to ? new Date(ld.to).toISOString() : null, period: lunarPeriodText(ld, place.tz), title, advice, place: { name: place.name, source: place.source },
       theme: info ? info.theme : '', symbol: info ? info.symbol : '', image: info ? info.image : '' };
   } catch (e) { return null; }
 }
@@ -378,17 +378,10 @@ function lunarPack(u) {
    Лунный день идет от восхода до восхода и с солнечными сутками не совпадает — экран лунного дня показывает каждый со временем начала и конца */
 function lunarDaysOf(u, day) {
   try {
-    const tz = u.tz || MSK, lat = u.lat ?? MOSCOW.lat, lon = u.lon ?? MOSCOW.lon;
+    const { tz, lat, lon } = placeOf(u);
     const at = (d, hm) => localMoment(d, hm, tz);   /* clock.mjs: одна функция «локальный момент» на лунные дни и день записи (F13) */
-    const start = at(day, '00:00'), end = at(addDays(day, 1), '00:00');
-    const out = []; let t = start;
-    for (let i = 0; i < 4 && t < end; i++) {
-      const ld = lunarDay(t, lat, lon); if (!ld) break;
-      const [title] = C.LUNAR_DAYS[ld.n - 1] || [''];
-      out.push({ n: ld.n, title, from: new Date(ld.from).toISOString(), to: ld.to ? new Date(ld.to).toISOString() : null });
-      if (!ld.to) break; t = ld.to + 60000;
-    }
-    return out;
+    return lunarDaysBetween(at(day, '00:00'), at(addDays(day, 1), '00:00'), lat, lon).map((ld) => ({
+      n: ld.n, title: (C.LUNAR_DAYS[ld.n - 1] || [''])[0], from: new Date(ld.from).toISOString(), to: ld.to ? new Date(ld.to).toISOString() : null }));
   } catch (e) { return []; }
 }
 const topicOf = (q) => (C.TOPICS.find(([, re]) => re.test(q)) || ['self'])[0];
@@ -532,7 +525,7 @@ function natalFor(u) {
    Прошлая запись от времени повторного открытия не зависит: момент фиксирован датой */
 const lunarOf = (u, d) => {
   try {
-    const tz = u?.tz || MSK, lat = u?.lat ?? MOSCOW.lat, lon = u?.lon ?? MOSCOW.lon;
+    const { tz, lat, lon } = placeOf(u);   /* прошлые дни — по нынешнему месту: где человек был тогда, мы не храним */
     const at = (hm) => localMoment(d, hm, tz);
     const ev = lunarDay(at('21:00'), lat, lon); if (!ev) return null;
     const mo = lunarDay(at('09:00'), lat, lon);
@@ -611,12 +604,13 @@ const server = createServer(async (req, res) => {
       return json(res, 200, { ok: true, name: firstName(host.name) });
     }
 
-    /* Строка сегодняшнего дня на приветствии — до анкеты, по Москве: фаза, лунный день и его тема. Личного нет, кэш десять минут */
+    /* Строка сегодняшнего дня на приветствии — до анкеты: фаза, лунный день и его тема по опорному городу пояса устройства (X-Tz),
+       без заголовка (лендинг) — по Москве. Личного нет, кэш десять минут — отдельно на каждый пояс */
     if (p === '/api/hello' && req.method === 'GET') {
       let lunar = null;
-      try { const ld = lunarDay(Date.now(), MOSCOW.lat, MOSCOW.lon); if (ld) lunar = { n: ld.n, title: (C.LUNAR_DAYS[ld.n - 1] || [''])[0] }; } catch { /* без лунного дня строка короче */ }
+      try { const at = placeForTz(req.headers['x-tz']), ld = lunarDay(Date.now(), at.lat, at.lon); if (ld) lunar = { n: ld.n, title: (C.LUNAR_DAYS[ld.n - 1] || [''])[0] }; } catch { /* без лунного дня строка короче */ }
       const m = moonState(Date.now());
-      res.setHeader('Cache-Control', 'public, max-age=600');
+      res.setHeader('Cache-Control', 'public, max-age=600'); res.setHeader('Vary', 'X-Tz');
       return json(res, 200, { ok: true, moon: m.name, moonPhase: +m.cycle.toFixed(3), lunar, ui: { ...C.UI } });
     }
 
@@ -689,7 +683,7 @@ const server = createServer(async (req, res) => {
 
       if (p === '/api/me' && req.method === 'GET') {
         return json(res, 200, {
-          user: publicUser(u), day: dayPack(u, d), catalogV: catalogVersion(), preferences: preferences(u.preferences), ui: { ...C.UI }, features: FEATURES,
+          user: publicUser(u), day: dayPack(u, d), place: (({ lat, lon, name, source }) => ({ lat, lon, name, source }))(placeOf(u)), catalogV: catalogVersion(), preferences: preferences(u.preferences), ui: { ...C.UI }, features: FEATURES,
           mood: (db.prepare('SELECT mood FROM moods WHERE user_id = ? AND day = ?').get(u.id, d) || {}).mood || null,
           moods: Moods.ofDay(u.id, d),   /* все отметки дня — панель настроения отмечает несколько; mood (главное) — для старых клиентов и открытки */
           moodStats: db.prepare("SELECT mood, COUNT(*) c FROM moods WHERE user_id=? AND day LIKE ? GROUP BY mood").all(u.id, d.slice(0, 7) + '%'),
@@ -759,7 +753,7 @@ const server = createServer(async (req, res) => {
       if (await weekRoutes({ p, req, res, url, u, d })) return;
 
       /* ── на небе: сейчас и ближайшие недели ── */
-      if (p === '/api/sky' && req.method === 'GET') return json(res, 200, skyCached(u.tz || MSK));
+      if (p === '/api/sky' && req.method === 'GET') return json(res, 200, skyCached(userTz(u)));
 
       /* ── база знаний: папка документов о человеке — для ИИ, выгрузки и «на себе» в кабинете; экраны ее не читают ── */
       if (p === '/api/knowledge' && req.method === 'GET') { const doc = url.searchParams.get('doc'); if (!doc) return json(res, 200, { docs: Knowledge.list(u, d) }); const data = Knowledge.read(u, doc, d); return data ? json(res, 200, { doc, data }) : json(res, 404, { ok: false, error: 'not_found' }); }
