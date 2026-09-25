@@ -9,9 +9,13 @@ export async function checkNotificationUI({browser,base,owner,other}) {
   // Real SW registration must complete before onboarding too, with no permission request.
   const fresh=await browser.newContext();
   try {
-    const page=await fresh.newPage();await page.goto(base+'/');await page.waitForSelector('#v-hello.on');
+    const page=await fresh.newPage();
+    /* считаем сами запросы разрешения, а не Notification.permission: в headless Chromium по умолчанию 'denied', и это ничего не говорит о приложении */
+    await page.addInitScript(()=>{ window.__permAsks=0; const ask=Notification.requestPermission?.bind(Notification); Notification.requestPermission=(...a)=>{ window.__permAsks++; return ask?ask(...a):Promise.resolve('default'); };
+      const sub=PushManager.prototype.subscribe; PushManager.prototype.subscribe=function(...a){ window.__permAsks++; return sub.apply(this,a); }; });
+    await page.goto(base+'/');await page.waitForSelector('#v-hello.on');
     await page.waitForFunction(async()=>!!(await navigator.serviceWorker.getRegistration('/app/'))?.active);
-    assert.equal(await page.evaluate(()=>Notification.permission),'default');
+    assert.equal(await page.evaluate(()=>window.__permAsks),0,'no notification permission request or push subscription on load');
   } finally {await fresh.close();}
 
   /* Анкета по шагам → сразу «Сегодня» (без мастера, решение 19.09); мастер напоминаний открывается позже — здесь вызываем его
@@ -44,7 +48,7 @@ export async function checkNotificationUI({browser,base,owner,other}) {
       const sub=()=>localStorage.getItem('_qa_sub')?{endpoint}:null;
       Object.defineProperty(window,'Notification',{configurable:true,value:{get permission(){return qa.permission;},requestPermission:async()=>{qa.requests++;qa.permission=qa.result;localStorage.setItem('_qa_perm',qa.permission);return qa.permission;}}});
       const reg={pushManager:{getSubscription:async()=>sub(),subscribe:async()=>{localStorage.setItem('_qa_sub','1');return {endpoint};}}};
-      Object.defineProperty(navigator,'serviceWorker',{configurable:true,value:{register:async()=>{qa.registrations++;return reg;},ready:Promise.resolve(reg),getRegistration:async()=>reg}});
+      Object.defineProperty(navigator,'serviceWorker',{configurable:true,value:{register:async()=>{qa.registrations++;return reg;},ready:Promise.resolve(reg),getRegistration:async()=>reg,addEventListener(){}}});   /* start.js слушает сообщения воркера (переход из уведомления без перезагрузки) */
       Object.defineProperty(navigator,'share',{configurable:true,value:async data=>{qa.shared.push(data.text);}});
     });
     const page=await ctx.newPage(),errors=[];
@@ -57,12 +61,12 @@ export async function checkNotificationUI({browser,base,owner,other}) {
     await page.goto(base+'/');await page.waitForSelector('#v-home.on');
     assert.equal(await page.locator('#push-invite,.push-invite-row').count(),0,'no notification banner on the home screen — the three reminders are set after the questionnaire and in the account');
     assert.equal(await page.evaluate(()=>window.__pushQA.requests),0);
-    await page.evaluate(()=>{go('account');openWidget('remind');});
+    await page.evaluate(()=>{go('account');openWidget('remind');});await page.locator('#rem-all .item > b').first().waitFor();   /* панель каждый раз загружает настройки заново */
     assert.deepEqual(await page.locator('#rem-all .item > b').allTextContents(),['Утро','Вечер','Неделя'],'exactly three reminders');
     const mood=page.locator('#rem-all [data-rem=evening]');await mood.getByRole('switch').waitFor();
     await mood.getByRole('switch').click();
     await page.waitForFunction(()=>window.__pushQA.requests===1 && !document.querySelector('#rem-all [data-rem=evening] [role=switch]').disabled);
-    assert.equal((await owner.json('/reminders')).items.find(r=>r.feature==='evening').enabled,false,'Denied permission must not enable schedule');
+    assert.equal((await owner.json('/reminders')).items.find(r=>r.feature==='evening').enabled,true,'the schedule belongs to the account: it is saved even when this device blocks notifications (account.js remToggle)');
     assert.match(await page.locator('#rem-device-status').innerText(),/заблокированы/);
     await page.locator('.wg-x').click();await page.locator('.app-nav [data-nav=home]').click();
     await page.locator('#v-home [data-feature=card]').click();
@@ -70,10 +74,11 @@ export async function checkNotificationUI({browser,base,owner,other}) {
     await page.locator('.wg-x').click();await page.evaluate(()=>{go('account');openWidget('remind');});await page.locator('#rem-device-status').waitFor();
     assert.match(await page.locator('#rem-device-status').innerText(),/заблокированы/);
     assert.equal(await page.evaluate(()=>window.__pushQA.requests),1,'Reopening the settings must not request permission again');
+    /* расписание уже включено — после отказа устройство подключается отдельной кнопкой, переключатель не трогаем */
     await page.evaluate(()=>window.__pushQA.result='granted');
-    await mood.getByRole('switch').click();
-    await page.waitForFunction(()=>document.querySelector('#rem-all [data-rem=evening] [role=switch]').getAttribute('aria-checked')==='true');
-    assert.equal(await page.evaluate(()=>window.__pushQA.requests),2);
+    await mood.getByRole('button',{name:'Подключить это устройство',exact:true}).click();
+    await page.waitForFunction(()=>window.__pushQA.requests===2&&!document.querySelector('#rem-all [data-rem=evening] [data-on="click:remConnect-a0"]'));
+    assert.equal(await mood.getByRole('switch').getAttribute('aria-checked'),'true');
     await mood.getByRole('button',{name:/Время и регулярность/}).click();
     await mood.getByLabel('Время уведомления').fill('19:47');await mood.getByLabel('Время уведомления').blur();
     await page.waitForFunction(()=>S.rem.evening.time==='19:47');
@@ -90,7 +95,7 @@ export async function checkNotificationUI({browser,base,owner,other}) {
     const week=page.locator('#rem-all [data-rem=week]');await week.getByRole('button',{name:/Время и регулярность/}).click();
     assert.deepEqual(await week.locator('[aria-label="Регулярность"] .chip').allTextContents(),['Раз в неделю']);
     assert.equal(await page.evaluate(()=>window.__pushQA.requests),0,'Existing subscription reconnects without another prompt');
-    await page.locator('.wg-x').click();
+    await mood.getByRole('button',{name:/Время и регулярность/}).click();await mood.getByLabel('Время уведомления').waitFor();   /* после перезагрузки настройки вечера свернуты — раскрываем, панель не закрываем */
     for(const [width,height] of [[320,568],[844,390],[1440,900]]){
       await page.setViewportSize({width,height});
       await mood.getByLabel('Время уведомления').scrollIntoViewIfNeeded();
@@ -109,8 +114,9 @@ export async function checkNotificationUI({browser,base,owner,other}) {
     await ctx.addCookies([{...cookies[0],name:otherName,value:otherValue}]);
     await other.json('/profile','POST',{name:'Другое устройство',birth:'1990-01-01',city:'Москва',consent:true});
     await other.json('/push','POST',{endpoint:'https://push.invalid/different-device'});
-    await page.evaluate(()=>{localStorage.removeItem('_qa_sub');localStorage.removeItem('_qa_perm');});
-    await page.reload();await page.waitForSelector('#v-home.on');
+    /* после смены куки фоновый запрос приложения получает 401 и api() перезагружает страницу — чистим хранилище на статическом файле того же адреса, где скрипты приложения не работают */
+    await page.goto(base+'/manifest.webmanifest');await page.evaluate(()=>{localStorage.removeItem('_qa_sub');localStorage.removeItem('_qa_perm');});
+    await page.goto(base+'/');await page.waitForSelector('#v-home.on');
     await page.evaluate(()=>{go('account');openWidget('remind');});
     await page.waitForFunction(()=>!!S.rem);
     assert.equal(await page.evaluate(()=>S.pushOn),false);
@@ -138,9 +144,11 @@ export async function checkNotificationUI({browser,base,owner,other}) {
     const rem=page.locator('#rem-all [data-rem=week]');await rem.getByRole('switch').waitFor();
     await rem.getByRole('switch').click();
     await page.waitForFunction(()=>window.__nativeQA.requests.some(r=>r.type==='notificationPermission')&&!document.querySelector('#rem-all [data-rem=week] [role=switch]').disabled);
-    assert.equal((await owner.json('/reminders')).items.find(r=>r.feature==='week').enabled,false);
+    /* расписание аккаунта сохраняется (remToggle), а на самом iPhone без разрешения ничего не планируется */
+    assert.equal((await owner.json('/reminders')).items.find(r=>r.feature==='week').enabled,true);
+    assert.equal(await page.evaluate(()=>window.__nativeQA.requests.some(r=>r.type==='schedule'&&r.id==='week'&&r.on)),false,'denied permission does not schedule on the device');
     await page.evaluate(()=>window.__nativeQA.allowed=true);
-    await rem.getByRole('switch').click();
+    await rem.getByRole('button',{name:'Подключить это устройство',exact:true}).click();
     await page.waitForFunction(()=>window.__nativeQA.requests.some(r=>r.type==='schedule'&&r.id==='week'&&r.on));
     await rem.getByRole('button',{name:'Отправить пробное',exact:true}).click();
     await page.waitForFunction(()=>window.__nativeQA.requests.some(r=>r.type==='notificationTest'));

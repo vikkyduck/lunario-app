@@ -19,7 +19,7 @@ export async function checkRepeatPractices({browser,base,owner}){
     await page.locator('#habit-list .hb-check').first().waitFor();
     if(await page.getByRole('tab',{name:'Сегодня',exact:true}).getAttribute('aria-selected')!=='true')gaps.push('Привычки повторно открываются не на Сегодня');
     await page.getByRole('tab',{name:'Все привычки',exact:true}).click();
-    await page.getByRole('button',{name:'+ Добавить привычку',exact:true}).click();
+    await page.getByRole('button',{name:'Добавить привычку',exact:true}).click();
     await page.locator('#hb-new').fill('Черновик новой привычки');await page.locator('#hb-rule').fill('Каждые 5 дней');
     await page.getByRole('button',{name:'Изменить: Прогулка',exact:true}).click();
     if(await primary()>1)gaps.push('Добавление и редактирование привычки показывают две основные кнопки');

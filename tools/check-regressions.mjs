@@ -124,14 +124,19 @@ export async function checkRegressions({ browser, base, owner, codeFor }) {
 async function checkOnboardingWithMail({ browser, base, codeFor }) {
   if (!codeFor) return;
   const mailLive = async (page) => {
-    await page.route('**/api/me', async (route) => { const r = await route.fetch(); const body = await r.json(); await route.fulfill({ response: r, json: { ...body, mailReady: true } }); });
+    /* фоновый /api/me может быть еще в полете, когда сценарий закрывает контекст, — тогда route.fetch падает «Request context disposed» и роняет весь прогон; такой запрос уже никому не нужен */
+    await page.route('**/api/me', async (route) => { try { const r = await route.fetch(); const body = await r.json(); await route.fulfill({ response: r, json: { ...body, mailReady: true } }); } catch { /* контекст закрыт */ } });
     await page.route('**/api/auth/request', (route) => route.fulfill({ json: { ok: true } }));
   };
   const fillSteps = async (page, name) => {
     await page.locator('#o-name').fill(name); await page.locator('#o-form .ob-step:not([hidden]) [data-on="click:obNext"]').click();
     await page.locator('#o-birth').fill('1991-03-03'); await page.locator('#o-form .ob-step:not([hidden]) [data-on="click:obNext"]').click();
     await page.locator('[data-on="click:obSkipTime"]').click();
-    await page.locator('#o-city').fill('Москва'); await page.locator('#o-form .ob-step:not([hidden]) [data-on="click:obNext"]').click();
+    /* ждем поиск города (160 мс после ввода), как человек: иначе он уходит со старой кукой одновременно со входом, сервер уже сменил
+       сессию — 401, api() перезагружает страницу, и анкета пропадает (плавающее падение «email field is hidden») */
+    const cities = page.waitForResponse((r) => r.url().includes('/api/cities'));
+    await page.locator('#o-city').fill('Москва'); await cities; await page.locator('#o-city-list button').first().click();   /* город — из подсказок, как у человека: открытый список закрывает «Дальше» */
+    await page.locator('#o-form .ob-step:not([hidden]) [data-on="click:obNext"]').click();
   };
   /* 1. Приветствие → «Войти» → новая почта → код → «Заполнить профиль» → шаги → «Открыть мой день» — сразу «Сегодня» */
   const login = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });

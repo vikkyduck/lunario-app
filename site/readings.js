@@ -162,8 +162,8 @@ async function paintCardPick(){
   if(S.flipped){ pick.hidden=true; pick.innerHTML=''; card.hidden=false; return; }
   card.hidden=true; pick.hidden=false;
   await loadCatalog().catch(()=>{});
-  await pickCards(pick,'tarot',1);
-  if(S.flipped||wgOpen!=='card')return;
+  const chosen=await pickCards(pick,'tarot',1).catch(()=>null);   /* закрыли панель — выбор отменен (R11), тихо выходим */
+  if(!chosen||S.flipped||wgOpen!=='card')return;
   pick.hidden=true; pick.innerHTML=''; card.hidden=false;
   await openCard();
   if(!S.flipped&&wgOpen==='card')paintCardPick();   /* не получилось — веер снова */

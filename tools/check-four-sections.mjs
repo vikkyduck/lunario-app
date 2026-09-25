@@ -11,7 +11,7 @@ export async function checkFourSections({browser,base,owner}){
     await page.goto(base+'/');await page.waitForSelector('#v-home.on');
     /* пробелы нормализуем: в подписи вкладки стоит неразрывный пробел, чтобы «с собой» не разрывалось на узком экране —
    для человека это тот же текст, и проверка не должна зависеть от вида пробела */
-    assert.deepEqual((await page.locator('.app-nav button').allTextContents()).map(s=>s.replace(/\s+/g,' ').trim()),['Сегодня','Свериться с собой','Дневник','Обо мне']);
+    assert.deepEqual((await page.locator('.app-nav button').allTextContents()).map(s=>s.replace(/\s+/g,' ').trim()),['Сегодня','Дневник','Свериться с собой','Обо мне']);   /* порядок компактного вида (017f900, 17.09) */
     assert.equal(await page.locator('#v-home .sqs,#v-home .mini,#v-today,#v-around').count(),0,'No obsolete menu or orphan category');
     // «Аккаунт» — не вкладка: открывается со вкладки «Обо мне» (кружок справа вверху — тема), ни одна вкладка не подсвечена, назад — на «Сегодня»
     await page.locator('#h-acct').click();await page.locator('#v-account.on').waitFor();assert.equal(await page.locator('.app-nav [aria-current=page]').count(),0);
@@ -25,22 +25,23 @@ export async function checkFourSections({browser,base,owner}){
     assert.equal(await page.locator('#tone-box .practice-question').innerText(),initialDay.question);
     assert.equal(await page.locator('#tone-box > .hint').innerText(),initialDay.set.statement);
     await close();assert.equal(await page.evaluate(()=>document.activeElement.dataset.feature),'tone');assert.equal(await page.locator('#h-set-question').count(),0,'no duplicate question link in the hero');
-    const routes={home:['card','dayrune','day','tone','lunar','sky'],ask:['worry','hentries'],history:['journal','mood','gratitude','habits','askesis','wishes','hmood','week'],about:['natal','year','birthnum','compat'],account:['remind','support','edit','invite']};
+    const routes={home:['card','dayrune','day','tone','lunar','sky'],ask:['worry','hentries'],history:['mood','gratitude','habits','askesis','wishes','week'],about:['natal','year','birthnum','compat'],account:['remind','support','edit','invite']};
     for(const [view,keys] of Object.entries(routes))for(const key of keys){
       await page.evaluate(v=>go(v),view);
-      const root=page.locator(`#v-${view} [data-feature="${key}"]`);assert.equal(await root.count(),1,key+' canonical entry');
+      const root=page.locator(`#v-${view} :is([data-feature="${key}"],#diary-tools [data-on="click:openWidget-${key}"],#past-days [data-on="click:openWidget-${key}"])`);assert.equal(await root.count(),1,key+' canonical entry');   /* плитки Дневника — без data-feature с v89; journal снят в v97, история настроений — из панели настроения */
       await root.click();await page.locator(`:is(#wg.on,#v-practice.on) #w-${key}`).waitFor();await close();
     }
     for(const mode of ['yesno','rune','spread']){await page.evaluate(()=>go('ask'));await page.locator(`#v-ask button[data-on="click:openAsk-${mode}"]`).click();await page.locator('#w-ask').waitFor();assert.ok(await page.locator('#a-go').evaluate(el=>!el.classList.contains('ghost')));await close();}
     for(const [alias,target] of [['today','home'],['around','home'],['me','about']]){await page.evaluate(v=>go(v),alias);assert.ok(await page.locator('#v-'+target).evaluate(el=>el.classList.contains('on')));}
-    // ── Конструктор инструментов Дневника: новый человек видит стартовый набор, каталог добавляет и убирает плитки, записи целы ──
+    // ── «Сегодня»: плитки утра всегда на месте ──
     await page.reload();await page.waitForSelector('#v-home.on');await page.waitForFunction(()=>CAT&&CAT.tools&&CAT.tools.length);
     for(const key of ['card','dayrune','day','tone','lunar','sky'])assert.ok(await page.locator('#v-home [data-feature='+key+']').isVisible(),key+' is always on «Сегодня»');
     // ── Утро: ответ на «На что хочу обращать внимание каждое утро?» — выбранное сверху, остальное квадратами; карта тянется сама и задаёт тему с утра ──
     assert.deepEqual(await page.locator('#morning-chips .chip').allTextContents(),['Карта дня','Руна дня','Планеты','Прогноз дня','Луна','Вопрос дня']);
-    assert.ok(await page.locator('#morning-picker').isVisible()&&!(await page.locator('#morning-summary').isVisible()),'the question is open until answered');
+    assert.ok(!(await page.locator('#morning-picker').isVisible())&&await page.locator('#morning-summary').isVisible(),'the morning choice is folded into one line by default (обзор 19.09)');
     assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('#morning-feed [data-feature]')].map(e=>e.dataset.feature)),['lunar','tone'],'default morning: Луна и вопрос дня');
     assert.ok((await page.locator('#h-wish').innerText()).length>10&&(await owner.json('/me')).day.theme?.key,'настрой дня и его тема');
+    await page.locator('#morning-summary').click();await page.locator('#morning-picker').waitFor();
     await page.locator('#morning-chips').getByRole('button',{name:'Карта дня',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#morning-feed [data-feature=card]'));
     assert.deepEqual((await owner.json('/preferences')).preferences.morning,['card','lunar','tone']);
     assert.ok(await page.locator('#morning-chips [data-a0=card]').evaluate(el=>document.activeElement===el&&el.getAttribute('aria-pressed')==='true'),'focus stays on the pressed chip');
@@ -50,63 +51,42 @@ export async function checkFourSections({browser,base,owner}){
     await page.locator('#morning-chips').getByRole('button',{name:'Карта дня',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#morning-more [data-feature=card]'));
     assert.equal(await page.locator('#v-home [data-feature=habits],#v-home [data-feature=askesis],#v-home [data-feature=mood],#h-next,#h-progress,.day-focus,.quick-actions').count(),0,'practices, mood and the ritual counter are not on «Сегодня»');
     assert.equal(await page.locator('#v-history [data-feature=hentries]').count(),0);assert.ok(await page.locator('#v-ask [data-feature=hentries]').count()===1,'question history lives in «Свериться с собой»');
-    await page.evaluate(()=>go('history'));
-    const start=(await page.evaluate(()=>[...document.querySelectorAll('#v-history [data-feature]')].filter(e=>!e.hidden).map(e=>e.dataset.feature)));
-    assert.ok(start.includes('journal')&&start.includes('week')&&start.includes('hmood')&&start.includes('tools'),'start set: '+start.join(','));   /* записи, настроение и благодарность — ячейки карточки дня; отдельные плитки им не нужны */
-    assert.ok(!start.includes('askesis')&&!start.includes('habits')&&!start.includes('wishes'),'optional tools are hidden until chosen');
-    assert.ok(await page.locator('#v-history .feature-group').filter({hasText:'Практики'}).isHidden(),'empty group is hidden with its heading');
-    const habit=await owner.json('/habits','POST',{title:'Тест: до конструктора',rule:'каждый день'});
-    await page.locator('#diary-tools [data-feature=tools]').click();await page.locator('#wg-body #w-tools .tool-card').first().waitFor();
-    assert.equal(await page.locator('#wg-eb').innerText(),'Мои инструменты');
-    const toolCard=(t)=>page.locator('#w-tools .tool-card').filter({has:page.locator('b',{hasText:new RegExp('^'+t+'$')})});
-    await toolCard('Дневник привычек').getByRole('button',{name:'Добавить',exact:true}).click();await page.waitForFunction(()=>!document.querySelector('#v-history [data-feature=habits]').hidden);
-    await toolCard('Дневник благодарности').getByRole('button',{name:'Убрать',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#v-history [data-feature=gratitude]').hidden);
-    assert.deepEqual((await owner.json('/preferences')).preferences.tools,['habits'],'visible tools are saved in preferences');
-    await toolCard('Дневник привычек').getByRole('button',{name:'Посмотреть',exact:true}).click();await page.locator('#v-practice.on #w-habits').waitFor();
-    await page.locator('#habit-list').getByText('Тест: до конструктора',{exact:true}).waitFor();await close();
-    await page.evaluate(()=>openWidget('tools'));await toolCard('Дневник привычек').getByRole('button',{name:'Убрать',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#v-history [data-feature=habits]').hidden);await close();
-    assert.ok((await owner.json('/habits')).items.some(h=>h.title==='Тест: до конструктора'),'hiding a tool keeps its records');
-    await page.reload();await page.waitForSelector('#v-home.on');await page.waitForFunction(()=>CAT&&CAT.tools&&CAT.tools.length);await page.evaluate(()=>go('history'));
-    assert.ok(await page.locator('#v-history [data-feature=gratitude]').isHidden()&&await page.locator('#v-history [data-feature=journal]').isVisible(),'choice survives reload');
+    /* конструктор «Мои инструменты» снят в v97: практики в Дневнике видны всегда, шаги вечера — чипами «Настроить вечер» */
     /* дальше сценарии открывают все плитки — включаем всё */
-    const prefsNow=(await owner.json('/preferences')).preferences;await owner.json('/preferences','POST',{...prefsNow,tools:['gratitude','habits','askesis','wishes','hmood']});
-    await page.reload();await page.waitForSelector('#v-home.on');await page.waitForFunction(()=>CAT&&CAT.tools&&!document.querySelector('#v-history [data-feature=askesis]').hidden);
-    await page.locator('#v-home [data-feature=card]').click();await page.locator('#t-open').click();await page.locator('#t-after').waitFor();await close();
-    await page.locator('.app-nav [data-nav=history]').click();await page.locator('#v-history [data-feature=mood]').click();assert.equal(await page.locator('.quick-mood').count(),6);assert.ok(await page.locator('#mood-detail').isHidden());
-    await page.getByRole('button',{name:'Устала',exact:true}).click();await page.waitForFunction(()=>document.querySelector('.mpick')?.textContent.includes('Устала'));
+    const prefsNow=(await owner.json('/preferences')).preferences;await owner.json('/preferences','POST',{...prefsNow,tools:(await owner.json('/catalog')).tools.map(t=>t.key)});
+    await page.reload();await page.waitForSelector('#v-home.on');await page.waitForFunction(()=>CAT&&CAT.tools&&CAT.tools.length);
+    await page.locator('#v-home [data-feature=card]').click();if(await page.locator('#t-pick .fan-card').count())await page.locator('#t-pick .fan-card').first().dispatchEvent('click');await page.locator('#t-after').waitFor();await close();   /* карту выбирают из веера рубашек (v89) */
+    await page.locator('.app-nav [data-nav=history]').click();await page.locator('#diary-tools [data-on="click:openWidget-mood"]').click();assert.equal(await page.locator('.quick-mood').count(),6);assert.ok(await page.locator('#mood-detail').isHidden());
+    await page.locator('#t-moods').getByRole('button',{name:'Устала',exact:true}).click();await page.waitForFunction(()=>document.querySelector('.mpick')?.textContent.includes('Устала'));
     assert.equal((await owner.json('/me')).mood,'quick:tired');
     const report=await owner.json('/mood/report');assert.ok(report.month.stats.some(s=>s.mood==='quick:tired'));
-    await page.getByRole('button',{name:'Все эмоции',exact:true}).click();assert.equal(await page.locator('.mchip').count(),32);await close();
-    await page.locator('.app-nav [data-nav=history]').click();await page.locator('#v-history [data-feature=gratitude]').click();await page.locator('#gr-text').fill('Себе за внимательность к себе');await page.getByRole('button',{name:'Сохранить',exact:true}).click();await page.locator('#gr-box .saved-state').waitFor();await close();
+    await page.locator('#t-moods').getByRole('button',{name:'Все эмоции',exact:true}).click();assert.equal(await page.locator('.mchip').count(),32);await close();
+    await page.locator('.app-nav [data-nav=history]').click();await page.locator('#diary-tools [data-on="click:openWidget-gratitude"]').click();await page.locator('#gr-text').fill('Себе за внимательность к себе');await page.locator('#gr-box').getByRole('button',{name:'Сохранить',exact:true}).click();await page.locator('#gr-box .saved-state').waitFor();await close();
     await page.locator('.app-nav [data-nav=home]').click();
     await page.locator('#v-home [data-feature=tone]').click();await page.locator('#tone-a').fill('Я заметила свои потребности');await page.locator('#tone-save').click();await page.locator('#tone-box .saved-state').waitFor();await close();
-    await page.evaluate(()=>{go('history');openWidget('journal');});await page.locator('#j-text').fill('Мой текст.');await page.locator('#j-dictate').click();
+    /* диктовка — в шаге «Запись» карточки дня (панель «Записать мысль» снята в v97; старая форма карточки и фильтры ленты — тоже:
+       шаги карточки проверяет check-experience, повторное сохранение без дублей — регрессии) */
+    { const dayLoaded=page.waitForResponse(r=>/\/api\/day(\?|$)/.test(r.url()));await page.evaluate(()=>go('history'));await dayLoaded; }   /* карточка дня перезагружается при переходе — ждем ответ */
+    await page.locator('#dc-mood-chips, #diary-action [data-on="click:dcEdit"]').first().waitFor();
+    if(await page.locator('#diary-action [data-on="click:dcEdit"]').isVisible())await page.locator('#diary-action [data-on="click:dcEdit"]').click();
+    await page.locator('#dc-mood-chips').waitFor();await page.locator('#dc-next').click();await page.locator('#dc-text').waitFor();
+    await page.locator('#dc-text').fill('Мой текст.');await page.locator('#dc-mic').click();assert.equal(await page.evaluate(()=>window.__speechQA.starts),1);
     await page.evaluate(()=>window.__speechQA.rec.onresult({resultIndex:0,results:[Object.assign([{transcript:'Продиктованное продолжение'}],{isFinal:true})]}));
-    assert.equal(await page.locator('#j-text').inputValue(),'Мой текст. Продиктованное продолжение');await close();assert.equal(await page.evaluate(()=>window.__speechQA.aborts),1);assert.equal(await page.locator('#j-dictate').getAttribute('aria-pressed'),'false');assert.ok(await page.evaluate(()=>window.__speechQA.rec.onresult===null&&window.__speechQA.rec.onerror===null&&window.__speechQA.rec.onend===null));
-    await page.locator('#v-history [data-feature=journal]').click();assert.equal(await page.locator('#j-text').inputValue(),'Мой текст. Продиктованное продолжение');
-    await page.getByRole('button',{name:'Сохранить запись',exact:true}).click();await page.locator('#journal-saved').waitFor();await close();
-    // ── Карточка дня «Запомнить этот день»: ячейки — свои типы, несколько настроений, привычка галочкой; повтор не дублирует ──
-    await page.evaluate(()=>go('history'));await page.waitForFunction(()=>DC.state&&document.querySelector('#dc-text').value.includes('Продиктованное продолжение'));
-    const journalBefore=(await owner.json('/journal')).items.length;
-    await page.locator('#dc-grat').fill('Себе за внимательность к себе и подруге за чай');await page.locator('#dc-answer').fill('Отпущу спор, который тяну третий день');
-    await page.locator('#dc-mood-chips').getByRole('button',{name:'Устала',exact:true}).click();await page.locator('#dc-own').fill('собранно');await page.locator('#dc-own').dispatchEvent('input');
-    await page.locator('#dc-habit-list .dc-check').first().click();
-    await page.locator('#dc-save').click();await page.waitForFunction(()=>document.querySelector('#dc-state').textContent.includes('День сохранён'));
-    const dayState=await owner.json('/day');assert.equal(dayState.gratitude.text,'Себе за внимательность к себе и подруге за чай');assert.equal(dayState.answer.text,'Отпущу спор, который тяну третий день');
-    assert.deepEqual(dayState.moods.sort(),['own:собранно','quick:tired'].sort());assert.ok(dayState.habits.some(h=>h.today),'habit marked from the card');
-    assert.equal((await owner.json('/journal')).items.length,journalBefore+1,'answer is new, gratitude and note are edited in place — no duplicates');
-    await page.locator('#dc-save').click();await page.waitForFunction(()=>document.querySelector('#dc-state').textContent.includes('День сохранён'));
-    assert.equal((await owner.json('/journal')).items.length,journalBefore+1,'saving again does not duplicate');
-    await page.waitForFunction(()=>document.querySelectorAll('#timeline-list .day-entry').length>=1);
-    assert.equal(await page.locator('#timeline-list .day-entry').first().locator('.timeline-kind',{hasText:/^Настроение$/}).count(),1,'several moods — one line in the day card');
-    assert.deepEqual(await page.locator('#timeline-filters .chip').allTextContents(),['Все','Записи','Благодарности','Вопрос дня','Настроения','Привычки','Аскезы','Желания']);
-    await page.locator('#timeline-filters').getByRole('button',{name:'Привычки',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#timeline-list .timeline-kind')?.textContent==='Привычка');
-    await page.locator('#timeline-filters').getByRole('button',{name:'Все',exact:true}).click();await page.waitForFunction(()=>document.querySelectorAll('#timeline-list .day-entry').length>=1);
+    assert.equal(await page.locator('#dc-text').inputValue(),'Мой текст. Продиктованное продолжение');
+    await page.locator('#dc-next').click();assert.equal(await page.evaluate(()=>window.__speechQA.aborts),1,'moving on stops dictation');
+    await page.locator('[data-on="click:dcBack"]').click();await page.locator('#dc-text').waitFor();
+    assert.equal(await page.locator('#dc-text').inputValue(),'Мой текст. Продиктованное продолжение','dictated words survive «Дальше» — they reach the day card state, not only the field');
+    assert.equal(await page.locator('#dc-mic').getAttribute('aria-pressed'),'false');
+    { const saved=page.waitForResponse(r=>/\/api\/day(\?|$)/.test(r.url())&&r.request().method()==='POST');await page.locator('.dc-secondary [data-on="click:saveDayCard"], #dc-next[data-on="click:saveDayCard"]').first().click();await saved; }
+    assert.ok(((await owner.json('/day')).text?.text||'').includes('Продиктованное продолжение'),'dictated words are saved with the day');
     await page.evaluate(()=>go('ask'));await page.locator('[data-feature=worry]').click();
     assert.deepEqual(await page.locator('#hub-chips button').allTextContents(),['Отношения','Работа и деньги','Решение','Тревога','Отношение к себе','Другое']);
     await page.getByRole('button',{name:'Работа и деньги',exact:true}).click();await page.locator('#hub-q').fill('Как мне договориться об условиях работы?');await page.getByRole('button',{name:'Решение',exact:true}).click();assert.equal(await page.locator('#hub-q').inputValue(),'Как мне договориться об условиях работы?');
     const before=(await owner.json('/entries')).items.length;await page.locator('#hub-opts .chip').nth(1).click();assert.equal((await owner.json('/entries')).items.length,before,'Choosing a method does not submit the question');
-    await page.locator('#hub-go').click();await page.waitForFunction(()=>document.querySelector('#hub-res .card')!==null);assert.equal((await owner.json('/entries')).items.length,before+1);await close();
+    await page.locator('#hub-go').click();
+    await page.waitForFunction(()=>document.querySelector('#hub-res .card')||document.querySelector('#picker .fan-card'));   /* руны и Таро — сначала выбор из веера (v89) */
+    if(await page.locator('#picker .fan-card').count()){const need=await page.evaluate(()=>PICK.need);for(let i=0;i<need;i++)await page.locator('#picker .fan-card').nth(i).dispatchEvent('click');}
+    await page.waitForFunction(()=>document.querySelector('#hub-res .card')!==null);assert.equal((await owner.json('/entries')).items.length,before+1);await close();
     await page.evaluate(()=>{go('home');openWidget('lunar');});await page.locator('.lunar-heading h3').waitFor();assert.ok(await page.locator('.lunar-library').evaluate(el=>!el.open));await page.locator('#ln-days .chip').first().waitFor({state:'attached'});assert.equal(await page.locator('#ln-days .chip').count(),30);
     /* с «темами чтения» статья дня показывает выбранные разделы сразу, а остальные — свёрнутыми <details>; кнопки «О дне подробнее» больше нет */
     await page.locator('#ln-art .yr-art').waitFor();const hiddenSecs=page.locator('#ln-art .ln-hidden details');
@@ -118,6 +98,6 @@ export async function checkFourSections({browser,base,owner}){
     await page.evaluate(()=>go('account'));const download=page.waitForEvent('download');await page.getByRole('button',{name:/Скачать мои данные/}).click();const file=await download;assert.match(file.suggestedFilename(),/^lunario-.*\.pdf$/);
     const exported=await owner.json('/data/export');assert.ok(exported.journal.some(i=>i.text.includes('Продиктованное продолжение')));assert.ok(exported.journal.some(i=>i.kind==='gratitude'));assert.ok(exported.dailySets.length);assert.ok(!JSON.stringify(exported).includes('token_hash'));
     assert.deepEqual(errors,[]);
-    console.log('PASS: all features mapped to four sections; tools catalog (start set, add/remove, records kept, reload); five quick moods plus full 32; question directions/draft/explicit submit; dictation lifecycle; lunar hierarchy; forecast note; personal export download.');
+    console.log('PASS: all features mapped to four sections; morning tiles; five quick moods plus full 32; question directions/draft/explicit submit; dictation in the day card survives «Дальше» and is saved; lunar hierarchy; forecast note; personal export download.');
   }finally{await ctx.close();}
 }

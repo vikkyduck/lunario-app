@@ -42,7 +42,7 @@ export function createJournalRoutes({ C, clean, cleanText, DAILY_WRITES, dataUrl
         if (!item) return json(res, 404, { ok: false, error: 'not_found' });
         if (text.length < 3) return json(res, 400, { ok: false, error: 'short' });
         if (readable(item.text).unreadable) return json(res, 409, { ok: false, error: 'unreadable' });   /* нечитаемую запись не переписываем: ее еще можно восстановить из копии (F14) */
-        db.prepare('UPDATE journal SET text=? WHERE id=? AND user_id=?').run(seal(text), item.id, u.id);
+        mutate(u.id, () => { db.prepare('UPDATE journal SET text=? WHERE id=? AND user_id=?').run(seal(text), item.id, u.id); return { ok: true }; });   /* правка — тоже через единый путь (F04): ревизия растет, база знаний пересобирается */
         return json(res, 200, { ok: true, item: { id: item.id, day: item.day, text } });
       }
       if (req.method === 'POST') {

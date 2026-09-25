@@ -1306,7 +1306,7 @@ try {
       await page.locator('#v-account.on').waitFor();
       assert.ok(await page.locator('#ac-avatar').isVisible(), 'the profile shows the first letter of the name');
       await page.reload(); await page.waitForSelector('#v-home.on');
-      await page.locator('.app-nav [data-nav=history]').click();await page.locator('#v-history').getByRole('button', { name: 'Мои желания', exact: true }).click();
+      await page.locator('.app-nav [data-nav=history]').click();await page.locator('#diary-tools [data-on="click:openWidget-wishes"]').click();   /* плитка «Загадать желание» (v103) */
       await page.waitForFunction(() => document.querySelector('#m-wishes .wish-picture img')?.naturalWidth > 0);
       assert.ok((await page.locator('#m-wishes').innerText()).includes('Тест: поездка к морю'));
       // A failed request must not discard the draft or leave an unhandled rejection.
@@ -1314,7 +1314,7 @@ try {
         ? route.fulfill({ status: 503, json: { error: 'test_unavailable' } }) : route.continue());
       await page.locator('#w-text').fill('Тест: сохранить мой черновик');
       await page.locator('#wish-save').click();
-      await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('Текст остался'));
+      await page.waitForFunction(() => document.querySelector('#toast').textContent === ERR_SAVE_KEPT);   /* общие слова неудачи из common.js, а не копия текста */
       assert.equal(await page.locator('#w-text').inputValue(), 'Тест: сохранить мой черновик');
       assert.ok(await page.evaluate(() => Number(getComputedStyle(document.querySelector('#toast')).zIndex) > Number(getComputedStyle(document.querySelector('#wg')).zIndex)));
       await page.unroute('**/api/wishes');
@@ -1325,27 +1325,26 @@ try {
       await (await wishChooser).setFiles({ name: 'test-wish.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
       await page.waitForFunction(() => document.querySelector('#m-wishes .wish-picture img')?.naturalWidth > 0 && document.querySelectorAll('#m-wishes .wish-picture img').length === 2);
       await close();
-      await page.locator('.app-nav').getByRole('button', {name:'Сегодня',exact:true}).click();
-      await page.getByRole('button', { name: /^Дневник привычек/ }).click();
+      await page.locator('.app-nav [data-nav=history]').click();await page.locator('#diary-tools [data-on="click:openWidget-habits"]').click();   /* практики — в Дневнике (19.09) */
       await page.locator('#habit-list').getByText('Тест: прогулка вечером', { exact: true }).waitFor();
       await close();
       await page.locator('.app-nav [data-nav=history]').click();await page.locator('#v-history').getByRole('button', { name: /^Взять аскезу/ }).click();
       await page.locator('#as-box').getByText('Тест: без вечернего скроллинга', { exact: true }).waitFor();
       assert.equal(await page.locator(`#as-note-${askesis.id}`).inputValue(), 'Тест: вечер прошёл спокойно');
       await close();await page.reload(); await page.waitForSelector('#v-home.on');
-      await page.locator('.app-nav [data-nav=history]').click();await page.locator('#v-history').getByRole('button', { name: 'Мои желания', exact: true }).click();
+      await page.locator('.app-nav [data-nav=history]').click();await page.locator('#diary-tools [data-on="click:openWidget-wishes"]').click();   /* плитка «Загадать желание» (v103) */
       await page.waitForFunction(() => document.querySelectorAll('#m-wishes .wish-picture img').length === 2);
       await close();
       /* пробелы нормализуем: в подписи вкладки неразрывный пробел, чтобы «с собой» не разрывалось на узком экране */
-      assert.deepEqual((await page.locator('.app-nav button').allTextContents()).map(t=>t.replace(/\s+/g,' ').trim()), ['Сегодня','Свериться с собой','Дневник','Обо мне']);
+      assert.deepEqual((await page.locator('.app-nav button').allTextContents()).map(t=>t.replace(/\s+/g,' ').trim()), ['Сегодня','Дневник','Свериться с собой','Обо мне']);   /* порядок компактного вида (017f900, 17.09) */
       await page.locator('.app-nav').getByRole('button',{name:'Сегодня',exact:true}).click();
-      await page.locator('.app-nav [data-nav=history]').click();await page.locator('#v-history').getByRole('button',{name:/^Отметить настроение/}).click();
-      await page.getByRole('button',{name:'Все эмоции',exact:true}).click();
+      await page.locator('.app-nav [data-nav=history]').click();await page.locator('#diary-tools [data-on="click:openWidget-mood"]').click();
+      await page.locator('#t-moods').getByRole('button',{name:'Все эмоции',exact:true}).click();
       assert.equal(await page.locator('#t-moods .mchip').count(),32);
       await page.locator('#t-moods .mchip').filter({hasText:/^восхищение$/}).click();
       await page.waitForFunction(()=>document.querySelector('#t-moods .mpick').textContent.includes('восхищение'));
       await close();
-      await page.locator('.app-nav [data-nav=ask]').click();await page.locator('#v-ask').getByRole('button',{name:'Ответить себе на вопрос',exact:true}).click();
+      await page.locator('.app-nav [data-nav=ask]').click();await page.locator('#v-ask [data-feature=worry]').click();   /* у плитки теперь подпись под названием — имя кнопки длиннее */
       const question=await page.locator('#hub-chips .chip').first().innerText();
       await page.locator('#hub-chips .chip').first().click();
       assert.equal(await page.locator('#hub-q').inputValue(),'Что мне сейчас важно в отношениях?');
@@ -1355,17 +1354,15 @@ try {
       await close();
       await page.locator('.app-nav [data-nav=home]').click();await page.locator('#v-home [data-feature="tone"]').click();
       await page.locator('#tone-a').fill('Ответ из интерфейса');
-      await page.getByRole('button',{name:'Отправить в дневник',exact:true}).click();
-      await page.waitForFunction(()=>document.querySelector('#toast').textContent.includes('Записано в дневник'));
+      await page.locator('#tone-save').click();   /* «Отправить в дневник» или «Обновить в дневнике» — ответ за сегодня у этого аккаунта уже мог быть */
+      await page.waitForFunction(()=>/Записано в дневник|Ответ обновлен в дневнике/.test(document.querySelector('#toast').textContent));
       await close();
       await page.locator('.app-nav [data-nav=history]').click();
       assert.equal(await page.locator('#v-history h1').innerText(),'Дневник');
-      await page.locator('#v-history [data-feature="journal"]').click();
-      await page.locator('#w-journal').getByText('Ответ из интерфейса',{exact:true}).waitFor();
-      await close();
+      await page.waitForFunction(()=>document.getElementById('day-card').innerText.includes('Ответ из интерфейса'));   /* ответ — часть записанного дня в карточке (панель «Записать мысль» снята в v97) */
       await page.locator('.app-nav [data-nav=home]').click();
       /* экрана «Новое в приложении» больше нет (20.09): прямой путь к аскезе — со вкладки «Дневник» */
-      await page.locator('.app-nav [data-nav=history]').click();await page.locator('#v-history [data-feature=askesis]').click();
+      await page.locator('.app-nav [data-nav=history]').click();await page.locator('#diary-tools [data-on="click:openWidget-askesis"]').click();
       await page.locator('#as-box').getByText('Тест: без вечернего скроллинга',{exact:true}).waitFor();
       await close();
       for(const [width,height] of [[390,844],[320,568],[844,390],[1440,900]]) {
@@ -1378,14 +1375,14 @@ try {
         }
       }
       // Every surviving feature card opens the actual widget pane.
-      for(const [view,key] of [['home','card'],['history','mood'],['ask','worry'],['home','day'],['home','tone'],['history','askesis'],['history','wishes'],['history','habits'],['history','gratitude'],['about','natal'],['about','year'],['about','birthnum'],['about','compat'],['home','lunar'],['home','sky'],['history','hmood'],['history','wishes'],['ask','hentries'],['history','journal'],['history','week'],['account','edit'],['account','remind'],['account','support']]) {
+      for(const [view,key] of [['home','card'],['history','mood'],['ask','worry'],['home','day'],['home','tone'],['history','askesis'],['history','wishes'],['history','habits'],['history','gratitude'],['about','natal'],['about','year'],['about','birthnum'],['about','compat'],['home','lunar'],['home','sky'],['history','wishes'],['ask','hentries'],['history','week'],['account','edit'],['account','remind'],['account','support']]) {
         await page.evaluate(v=>go(v),view);
-        await page.locator(`#v-${view} [data-feature="${key}"]`).click();
+        await page.locator(`#v-${view} :is([data-feature="${key}"],#diary-tools [data-on="click:openWidget-${key}"],#past-days [data-on="click:openWidget-${key}"])`).click();   /* журнал снят в v97, история настроений — из панели настроения */
         await page.waitForFunction(k=>document.querySelector(':is(#wg-body,#practice-body) #w-'+k)!==null,key);
         await close();
       }
       await page.evaluate(()=>go('ask'));
-      assert.deepEqual(await page.locator('#v-ask .wid b').allTextContents(),['Ответить себе на вопрос','Да / Нет','Руны','Таро']);
+      assert.deepEqual(await page.locator('#v-ask .wid b').allTextContents(),['Ответить себе на вопрос','Да / Нет','Руны','Таро','Мои вопросы и ответы']);   /* история — полосой внизу (20.09) */
       console.log('PASS: all four main sections, all 32 emotion options, editable question chips, answer-to-diary flow, canonical News links, all restored cards, 320/390/844/1440 layouts.');
       assert.deepEqual(errors, []);
       console.log('PASS: existing wish photo uploads and reloads, habit/askesis navigation, saved notes, failed-request draft protection and visible feedback in the mobile UI.');

@@ -97,8 +97,8 @@ function paintMorning(){
   for(const t of tiles)(chosen.includes(t.dataset.feature)?feed:more).appendChild(t);
   more.dataset.count=String(more.children.length);   /* сколько квадратов осталось — для ровных рядов на телефоне */
   feed.closest('.feature-group').hidden=!chosen.length;more.closest('.feature-group').hidden=chosen.length===MORNING.length;
-  /* вопрос задан, пока на него не ответили; после выбора — одна строка «Утром показываем…», развернуть можно всегда */
-  const answered=Array.isArray(XP.prefs.morning),collapsed=!XP.morningOpen;   /* свернуто по умолчанию (по обзору 19.09): экран — для чтения, не для настроек */
+  /* одна строка «Утром показываем…» с «Изменить»; свернуто по умолчанию (по обзору 19.09): экран — для чтения, не для настроек */
+  const collapsed=!XP.morningOpen;
   const picker=$('morning-picker'),summary=$('morning-summary');
   if(picker)picker.hidden=collapsed;if(summary){summary.hidden=!collapsed;$('morning-summary-list').textContent=chosen.length?chosen.map(k=>MORNING.find(m=>m[0]===k)[1]).join(' · '):'только настрой дня';}
   if($('morning-empty'))$('morning-empty').hidden=chosen.length>0;if($('morning-done'))$('morning-done').hidden=false;

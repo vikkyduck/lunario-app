@@ -27,12 +27,12 @@
 <link rel="icon" href="/app/assets/favicon-32.png?v=3" sizes="32x32" type="image/png">
 <link rel="icon" href="/app/assets/favicon-16.png?v=3" sizes="16x16" type="image/png">
 <link rel="icon" href="/app/assets/favicon-48.png?v=3" sizes="48x48" type="image/png">
-<script src="/app/boot.js?v=117"></script>
+<script src="/app/boot.js?v=118"></script>
 
 
-<link rel="stylesheet" href="/app/theme.css?v=117">
-<link rel="stylesheet" href="/app/app.css?v=117">
-<link rel="stylesheet" href="/app/frame.css?v=117">
+<link rel="stylesheet" href="/app/theme.css?v=118">
+<link rel="stylesheet" href="/app/app.css?v=118">
+<link rel="stylesheet" href="/app/frame.css?v=118">
 </head>
 <body>
 <!-- знаки зодиака тонкой линией — вместо системных эмодзи, которые на телефоне цветные и не из палитры; zodiacGlyph() в app.js -->
@@ -113,9 +113,9 @@
       <h2 class="rh-title">Когда напоминать?</h2>
       <p class="hint" id="rh-device-note">Придут на это устройство</p>
       <div class="rh-list">
-        <label class="rhythm-row"><input type="checkbox" id="rh-morning" checked><span class="grow"><b>Утро</b><small>настрой дня и то, что вы выбрали</small></span><input type="time" id="rh-time-morning" value="08:30" aria-label="Время утреннего напоминания"></label>
-        <label class="rhythm-row"><input type="checkbox" id="rh-evening" checked><span class="grow"><b>Вечер</b><small>приглашение записать день</small></span><input type="time" id="rh-time-evening" value="22:00" aria-label="Время вечернего напоминания"></label>
-        <label class="rhythm-row"><input type="checkbox" id="rh-week" checked><span class="grow"><b>Воскресенье</b><small>история вашей недели</small></span><input type="time" id="rh-time-week" value="13:00" aria-label="Время воскресного напоминания"></label>
+        <label class="rhythm-row"><input type="checkbox" id="rh-morning" checked><span class="grow"><b>Утро</b><small>настрой дня и то, что вы выбрали</small></span><input type="time" id="rh-time-morning" aria-label="Время утреннего напоминания"></label>
+        <label class="rhythm-row"><input type="checkbox" id="rh-evening" checked><span class="grow"><b>Вечер</b><small>приглашение записать день</small></span><input type="time" id="rh-time-evening" aria-label="Время вечернего напоминания"></label>
+        <label class="rhythm-row"><input type="checkbox" id="rh-week" checked><span class="grow"><b>Воскресенье</b><small>история вашей недели</small></span><input type="time" id="rh-time-week" aria-label="Время воскресного напоминания"></label>
       </div>
       <button data-on="click:rhythmEnable" class="btn" id="rh-go" type="button">Включить напоминания</button>
       <div class="utility-actions"><button data-on="click:rhythmSkip" class="btn ghost sm" type="button">Позже</button></div>
@@ -229,7 +229,7 @@
     <div class="evening-set" id="evening-set"></div>
     <!-- Практики — плашками сразу под карточкой дня (решение владелицы 19.09): видны всегда. Одна строка на плашку, название — действием; «Неделя» — не практика (решение владелицы 20.09) -->
     <section class="feature-group practices" id="diary-tools"><h2 data-ui="diary.practices">Практики</h2><div class="wids tiles practice-grid">
-<button data-on="click:openWidget-habits" class="wid" type="button"><i class="ico check"></i><b>Привычки</b></button><button data-on="click:openWidget-askesis" class="wid" type="button"><i class="ico flag"></i><b>Взять аскезу</b></button><button data-on="click:openWidget-gratitude" class="wid" type="button"><i class="ico heart"></i><b>Записать благодарность</b></button><button data-on="click:openWidget-wishes" class="wid" type="button"><i class="ico wish"></i><b>Загадать желание</b></button><button data-on="click:openWidget-hmood" class="wid" type="button"><i class="ico smile"></i><b>Отметить свое настроение</b></button></div></section>
+<button data-on="click:openWidget-habits" class="wid" type="button"><i class="ico check"></i><b>Привычки</b></button><button data-on="click:openWidget-askesis" class="wid" type="button"><i class="ico flag"></i><b>Взять аскезу</b></button><button data-on="click:openWidget-gratitude" class="wid" type="button"><i class="ico heart"></i><b>Записать благодарность</b></button><button data-on="click:openWidget-wishes" class="wid" type="button"><i class="ico wish"></i><b>Загадать желание</b></button><button data-on="click:openWidget-mood" class="wid" type="button"><i class="ico smile"></i><b>Отметить свое настроение</b></button></div></section>
     <!-- Прошлые дни — компактно, три строки; «Моя неделя» и «Архив» — кнопками в заголовке -->
     <section class="feature-group past-days" id="past-days"><div class="sec-head"><h2 data-ui="diary.past">Прошлые дни</h2><div class="sec-actions"><button data-on="click:openWidget-week" class="btn ghost sm" type="button">Моя неделя</button><button data-on="click:openWidget-days" class="btn ghost sm" id="days-all" type="button" aria-label="Архив" data-ui="diary.archive">Архив</button></div></div>
       <div class="days-list" id="days-list"></div></section>
@@ -369,22 +369,22 @@
   <button data-on="click:hidePostcard" class="btn ghost sm" type="button">Закрыть</button>
 </div>
 
-<script src="/app/moon-logo.js?v=117"></script>
+<script src="/app/moon-logo.js?v=118"></script>
 
-<script type="module" src="/app/sky.js?v=117"></script>
+<script type="module" src="/app/sky.js?v=118"></script>
 
-<script src="/app/common.js?v=117"></script>
-<script src="/app/experience.js?v=117"></script>
-<script src="/app/app.js?v=117"></script>
-<script src="/app/today.js?v=117"></script>
-<script src="/app/diary.js?v=117"></script>
-<script src="/app/readings.js?v=117"></script>
-<script src="/app/practices.js?v=117"></script>
-<script src="/app/about.js?v=117"></script>
-<script src="/app/account.js?v=117"></script>
-<script src="/app/tour.js?v=117"></script>
-<script src="/app/handlers.js?v=117"></script>
-<script src="/app/on.js?v=117"></script>
-<script src="/app/start.js?v=117"></script>
+<script src="/app/common.js?v=118"></script>
+<script src="/app/experience.js?v=118"></script>
+<script src="/app/app.js?v=118"></script>
+<script src="/app/today.js?v=118"></script>
+<script src="/app/diary.js?v=118"></script>
+<script src="/app/readings.js?v=118"></script>
+<script src="/app/practices.js?v=118"></script>
+<script src="/app/about.js?v=118"></script>
+<script src="/app/account.js?v=118"></script>
+<script src="/app/tour.js?v=118"></script>
+<script src="/app/handlers.js?v=118"></script>
+<script src="/app/on.js?v=118"></script>
+<script src="/app/start.js?v=118"></script>
 </body>
 </html>

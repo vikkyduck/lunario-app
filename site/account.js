@@ -133,7 +133,7 @@ function journalDictate(scope='dc'){
   if(!Recognition){$(c.text).focus();return;}
   const rec=new Recognition();journalSpeech=rec;rec.lang='ru-RU';rec.interimResults=false;
   dictLabel($(c.btn),'Остановить диктовку',true);
-  rec.onresult=e=>{if(journalSpeech!==rec)return;const el=$(c.text);for(let i=e.resultIndex||0;i<e.results.length;i++)if(e.results[i].isFinal!==false)el.value+=(el.value.trim()?' ':'')+e.results[i][0].transcript;el.value=el.value.slice(0,2000);growTextarea(el);};
+  rec.onresult=e=>{if(journalSpeech!==rec)return;const el=$(c.text);for(let i=e.resultIndex||0;i<e.results.length;i++)if(e.results[i].isFinal!==false)el.value+=(el.value.trim()?' ':'')+e.results[i][0].transcript;el.value=el.value.slice(0,2000);growTextarea(el);el.dispatchEvent(new Event('input',{bubbles:true}));};   /* как ввод с клавиатуры: карточка дня (dcInput) запоминает текст и черновик — иначе «Дальше» перерисовывал шаг без продиктованного */
   rec.onerror=e=>{if(journalSpeech!==rec||e.error==='aborted')return;toast(e.error==='not-allowed'?'Разрешите микрофон в настройках браузера или используйте клавиатуру':'Не получилось распознать речь');};
   rec.onend=()=>{if(journalSpeech!==rec)return;journalSpeech=null;prepareDictation();};
   try{rec.start();}catch(e){stopJournalDictation();toast('Не получилось включить диктовку');}
@@ -301,7 +301,10 @@ async function syncPushDevice(){
    мастер — строкой в записанном дне и в Аккаунт → Уведомления. «Включить» — нажатие, на которое телефон спрашивает разрешение ── */
 function finishOnboarding(){ startApp(); S.freshOnboard=true; go('home'); }   /* onboard_done пишет сервер в POST /api/profile */
 let rhythmBack='home';
-function openRhythm(from){ rhythmBack=from||'home'; rhythmStep(2); go('rhythm'); track('rhythm_view',from||''); }
+function openRhythm(from){ rhythmBack=from||'home'; rhythmStep(2); go('rhythm'); track('rhythm_view',from||'');
+  /* время — из настроек на сервере (reminders.mjs FEATURES — одно место); раньше мастер держал свое в разметке (08:30/22:00 против 09:00/21:00 в Аккаунте).
+     Уже тронутое поле не перезаписываем; не загрузилось — «Включить» возьмет серверное время само (rhythmEnable) */
+  loadReminders().then((rem)=>{ for(const f of REM_ORDER){ const el=$('rh-time-'+f); if(el&&!el.value&&rem[f])el.value=rem[f].time; } }).catch(()=>{}); }
 function rhythmStep(n){
   const v=$('v-rhythm'); if(!v)return; v.dataset.step=String(n);
   const note=$('rh-device-note'); if(note){ note.textContent=rhythmDeviceNote(); if(IS_IOS&&!PUSH_OK&&!IOS_SHELL) note.append(' ', Object.assign(document.createElement('a'), { href: '/app/install', className: 't-gold', textContent: 'Как добавить →' })); }

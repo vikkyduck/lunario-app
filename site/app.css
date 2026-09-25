@@ -705,7 +705,7 @@ body.inner :is(.orb,.cloud){animation:none}
 #v-home #h-date{color:var(--muted)}
 /* ── Герой «Сегодня»: Луна с настоящей фазой (moon-logo.js), под ней фаза и лунный день антиквой, имя и транзитная Луна,
    ближайшие фазы; полоска недели — семь маленьких лун. Все — одна кнопка, ведет в лунный день ── */
-.home-hero{position:relative;display:grid;justify-items:center;width:100%;margin:0;padding:6px 0 2px;background:none;border:0;color:var(--text);text-align:center;cursor:pointer;font:inherit;-webkit-appearance:none;appearance:none}
+.home-hero{position:relative;display:grid;justify-items:center;width:100%;margin:0;padding:6px 0 2px;background:none;border:0;color:var(--text);text-align:center;cursor:pointer;font:inherit;-webkit-appearance:none;appearance:none;overflow-x:clip}   /* свечение шире экрана (120vw) — обрезаем здесь, у источника: у края героя градиент уже прозрачный */
 .home-hero .hero-glow{position:absolute;left:50%;top:150px;width:min(460px,120vw);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle,rgba(240,215,154,.20),rgba(240,215,154,.07) 40%,transparent 68%);pointer-events:none;z-index:0}
 .moon-hero-cv{position:relative;z-index:1;display:block;width:min(300px,80vw);height:auto;aspect-ratio:1;margin:-14px 0 -20px}
 /* диск ≈ 204 px — шаг под Луной виден без прокрутки на 390×844 */
@@ -1278,7 +1278,7 @@ body:not(.inner) #v-hello .trust{color:var(--muted);font-weight:500}
    Edge reflections and shadows provide depth; only toast and widget scrim may blur. */
 :is(#v-hello .welcome-primary,body.inner .wid,body.inner body.inner .app-nav,body.inner .rem-summary,body.inner .acct,body.inner .wg-x,body.inner #home-sky .moonline){isolation:isolate;overflow:hidden;background:var(--glass-bg);backdrop-filter:none;-webkit-backdrop-filter:none;border:1px solid transparent;background-clip:padding-box;background-color:var(--glass-base);box-shadow:var(--glass-shadow);--glass-x:50%;--glass-y:0%;--glass-edge:0;transition:transform var(--t) var(--sp),box-shadow var(--t) ease}
 /* Explicit containing blocks keep reflections inside controls without backdrop-filter. */
-body.inner :is(.rem-summary,#home-sky .moonline,.wg-x){position:relative}
+body.inner :is(.rem-summary,#home-sky .moonline,.wg-x,.acct){position:relative}   /* .acct: без этого рамка «шестеренки» растягивалась на обе кнопки шапки, а блик вылезал за экран */
 :is(#v-hello .welcome-primary,body.inner .wid,body.inner body.inner .app-nav,body.inner .rem-summary,body.inner .acct,body.inner .wg-x,body.inner #home-sky .moonline)::before{content:'';display:block;position:absolute;inset:0;border-radius:inherit;padding:1px;z-index:-1;background:conic-gradient(from calc(var(--glass-edge) * 1deg) at var(--glass-x) var(--glass-y),rgba(255,255,255,.75) 0deg,rgba(244,223,168,.55) 40deg,rgba(255,255,255,.08) 110deg,rgba(255,255,255,.05) 220deg,rgba(244,223,168,.35) 300deg,rgba(255,255,255,.75) 360deg);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none;opacity:1;box-shadow:none;transform:none;animation:none}
 :is(#v-hello .welcome-primary,body.inner .wid,body.inner body.inner .app-nav,body.inner .rem-summary,body.inner .acct,body.inner .wg-x,body.inner #home-sky .moonline)::after{content:'';display:block;position:absolute;inset:-40%;border-radius:inherit;z-index:-1;pointer-events:none;background:radial-gradient(circle at var(--glass-x) var(--glass-y),rgba(255,255,255,.28) 0%,rgba(244,223,168,.14) 18%,transparent 46%);opacity:0;transition:opacity var(--t-slow) ease;transform:none;animation:none}
 @media(hover:hover) and (pointer:fine){
@@ -1457,7 +1457,7 @@ body.inner .day-card h2{font-size:22px;margin:4px 0 14px}
 body.inner .day-card .field label{font-size:15px;font-weight:600;line-height:1.4;color:var(--text);margin-bottom:6px}
 body.inner .day-card .field label span{font-weight:500;color:var(--muted)}
 body.inner .day-card textarea{min-height:56px;font-size:16px}
-body.inner .dc-own input{font-size:15px}
+body.inner .dc-own input{font-size:var(--fs-field)}
 body.inner .dc-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line);font-size:16px}
 body.inner .dc-row:first-child{border-top:0}
 body.inner .dc-row .grow{min-width:0}
@@ -1467,7 +1467,7 @@ body.inner .dc-check[aria-pressed=true]{background:var(--selected);border-color:
 body.inner .dc-ask{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
 body.inner .dc-ask:first-child{border-top:0}
 body.inner .dc-ask .grow{flex:1 1 100%}
-body.inner .dc-ask input{font-size:15px}
+body.inner .dc-ask input{font-size:var(--fs-field)}
 body.inner .day-card .answer-actions{margin-top:18px}
 body.inner #dc-state:empty{display:none}
 /* ячейка — грид: ряд подсказок с прокруткой не должен раздвигать колонку до своей полной ширины */
@@ -1629,7 +1629,7 @@ html[data-skin=compact] body.inner .day-card{padding:16px 18px}
 html[data-skin=compact] body.inner .day-card h2{font-size:19px;margin:2px 0 8px}
 html[data-skin=compact] body.inner .day-card .field{margin:12px 0 0;gap:6px}
 html[data-skin=compact] body.inner .day-card .field label{font-size:14px;line-height:1.35;font-weight:600}
-html[data-skin=compact] body.inner .day-card textarea{min-height:44px;padding:10px 12px;font-size:15px;border-radius:14px}
+html[data-skin=compact] body.inner .day-card textarea{min-height:44px;padding:10px 12px;font-size:var(--fs-field);border-radius:14px}
 html[data-skin=compact] body.inner .question-entry .wid{display:grid;grid-template-columns:40px minmax(0,1fr) 12px;column-gap:14px;min-height:72px;align-items:center}
 html[data-skin=compact] body.inner .question-entry .wid .ico{grid-row:1/span 2;justify-self:center;width:22px;height:22px;margin:0}
 html[data-skin=compact] body.inner .question-entry .wid b{grid-column:2;font-size:17px;padding:0}
@@ -1658,7 +1658,7 @@ html[data-skin=compact] body.inner :is(.wpane p,.wpane li,.entry-text,.wpane .to
 html[data-skin=compact] body.inner :is(.hint,.section-caption,.field label,.saved-state,.wpane small){line-height:1.5}
 html[data-skin=compact] body.inner .title-gold{font-size:20px}
 html[data-skin=compact] body.inner .big{font-size:40px}
-html[data-skin=compact] body.inner .wpane textarea,html[data-skin=compact] body.inner .wpane input:not([type=checkbox]):not([type=radio]):not([type=time]){font-size:15px;padding:10px 12px;border-radius:14px}
+html[data-skin=compact] body.inner .wpane textarea,html[data-skin=compact] body.inner .wpane input:not([type=checkbox]):not([type=radio]):not([type=time]){font-size:var(--fs-field);padding:10px 12px;border-radius:14px}
 html[data-skin=compact] body.inner .week-part h3{font-size:16px}
 html[data-skin=compact] body.inner .rem-summary{padding:12px 16px}
 /* Аккаунт: профиль и группы */
@@ -1673,7 +1673,7 @@ html[data-skin=compact] :is(#v-hello,#v-onb,#v-login,#v-rhythm) .card{padding:16
 html[data-skin=compact] .rhythm-row{padding:10px 0}
 html[data-skin=compact] .rhythm-row b{font-size:15px}
 html[data-skin=compact] .rhythm-row small{font-size:13px}
-html[data-skin=compact] .rhythm-row input[type=time]{padding:6px 8px;font-size:15px}
+html[data-skin=compact] .rhythm-row input[type=time]{padding:6px 8px;font-size:var(--fs-field)}
 html[data-skin=compact] :is(#v-hello,#v-onb,#v-login,#v-rhythm) .compact-brand{font-size:28px}
 /* ── Навигация: «Свериться с собой» в одну строку — колонка шире, подписи не переносятся ── */
 html[data-skin=compact] body.inner .app-nav{grid-template-columns:1fr 1fr 1.5fr 1fr}
@@ -1794,8 +1794,6 @@ body.inner .mini-grid .wid>span:not(.dot){font-size:13px;line-height:1.4;color:v
 body.inner .later-row .later-go{justify-self:end;align-self:center;padding:8px 14px;border:1px solid var(--gold);border-radius:var(--r-m);background:var(--surface);color:var(--text);font-size:14px;font-weight:500;line-height:1.3;white-space:nowrap}
 /* лунные дни этих суток — ряд чипов над заголовком лунного дня */
 .ln-today{margin:0 0 14px}
-/* свечение за Луной на «Сегодня» шире экрана телефона (120vw) и давало горизонтальную прокрутку — страница «уезжала» вправо; обрезаем по краю */
-.wrap{overflow-x:clip}
 .practice-header .practice-eb{display:block;margin-top:16px}   /* раздел над названием страницы практики — та же крошка, что у панелей */
 body.inner .practice-header .practice-eb+h1{margin-top:4px}
 /* ── Сетка плиток (решение владелицы 20.09): две колонки одной ширины, ряд — одной высоты, ряды и полоски на одних левом и правом краях;

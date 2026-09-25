@@ -95,7 +95,10 @@ const dcWritten=(s)=>!!(s&&(s.text||s.gratitude||s.answer||s.moods.length));
 async function loadDayCard(keepStep=false){
   const box=$('day-card'); if(!box)return;
   if(!DC.state)box.innerHTML='<p class="hint">Загружаем сегодняшний день…</p>';
-  try{ const wasStep=DC.step, wasMode=DC.mode, c=ctx(), forDay=DC.forDay; const st=await api(forDay?'/day?day='+forDay:'/day'); if(!c.alive()||DC.forDay!==forDay)return; DC.state=st; dcFromState(); if(keepStep){DC.step=wasStep;DC.mode=wasMode;} if(DC.forDay&&!keepStep){DC.mode='steps';DC.step=0;} paintDayCard(); paintEveningSet(); }   /* поздний ответ или уже другой день — не рисуем (F05) */
+  try{ const wasStep=DC.step, wasMode=DC.mode, c=ctx(), forDay=DC.forDay; const st=await api(forDay?'/day?day='+forDay:'/day'); if(!c.alive()||DC.forDay!==forDay)return;   /* поздний ответ или уже другой день — не рисуем (F05) */
+    /* пока шел запрос, человек сам сменил шаг или режим («Дополнить →», «Дальше») — его выбор главнее: раньше ответ возвращал карточку в чтение */
+    const step=DC.step, mode=DC.mode, keep=keepStep||step!==wasStep||mode!==wasMode;
+    DC.state=st; dcFromState(); if(keep){DC.step=step;DC.mode=mode;} else if(DC.forDay){DC.mode='steps';DC.step=0;} paintDayCard(); paintEveningSet(); }
   catch(e){ if(e.code==='cancelled')return; box.innerHTML=e.code==='not_editable'?`<p class="hint">${fmtDayWords(DC.forDay||'',true)} — только для чтения: поправить можно дни за последний год</p><button data-on="click:dcToday" class="btn ghost sm mt-3" type="button">К сегодняшнему дню →</button>`:'<p class="hint">Не получилось загрузить день</p><button data-on="click:loadDayCard" class="btn ghost sm mt-3" type="button">Повторить</button>'; }
 }
 /* Значения с сервера + черновик; записанный день без черновика открывается для чтения */
@@ -491,7 +494,7 @@ function loadAccount(){
   $('ac-name').textContent=u.name||'Мой профиль';
   $('profile-summary').textContent=[u.birth?fmtDay(u.birth):'',u.city].filter(Boolean).join(' · ');
   const mail=$('profile-email'); mail.textContent=u.email||''; mail.hidden=!u.email;   /* почта, по которой вошли, — под датой рождения */
-  const btn=$('ac-mail-btn'), box=$('ac-auth'); if(btn)btn.hidden=!!u.email||!S.mailReady||S.localPreview||!box.hidden;   /* привязать можно, пока почты нет и письма настроены */
+  const btn=$('ac-mail-btn'), box=$('ac-auth'); if(btn)btn.hidden=!obAskMail()||S.localPreview||!box.hidden;   /* привязать можно, пока почты нет и письма настроены — то же условие, что на анкете (obAskMail, account.js) */
 }
 let editReady = false;
 function fillEdit(){
@@ -571,7 +574,7 @@ async function loadMoodReport(){
 function paintMoodReport(){
   const r = S.moodReport, box = $('mr-box'), total = r.month.days;
   const id = regRes({ type: 'moodreport', r, day: S.day.date });
-  box.innerHTML = `<p class="t2">${esc(r.summary)}</p>
+  box.innerHTML = `<p class="t2">${esc(r.summary)}</p>${(S.moods||[]).length ? '' : '<button data-on="click:openWidget-mood" class="btn ghost sm mt-3" type="button">Отметить сегодня</button>'}
     <div class="card mt-3"><h3>Неделя</h3><div class="mr-strip">${r.week.map(w => `<button data-on="click:diaryDay-a0" data-a0="${w.day}" type="button" aria-label="Открыть дневник за ${fmtDay(w.day)}" class="mr-day${w.mood ? ' on' : ''}${w.day === S.day.date ? ' today' : ''}" title="${w.mood ? MOOD_LABEL[w.mood] : ''}">${w.mood ? moodSvg(w.mood, 30) : '<span class="mr-empty"></span>'}<small>${WD_SHORT[wdIdx(w.day)]}</small></button>`).join('')}</div></div>
     <div class="card mt-3"><h3>${monthName(r.month.key)}</h3>${total ? r.month.stats.map(s => `<div class="barrow"><span class="l">${MOOD_LABEL[s.mood] || s.mood}</span><div class="bar"><i style="width:${Math.round(s.c / total * 100)}%"></i></div><span class="v">${s.c}</span></div>`).join('') : '<p>В этом месяце отметок пока нет.</p>'}</div>
 
@@ -617,7 +620,7 @@ function renderMoods(){
     <div class="quick-moods">${quickMoods().map(m=>`<button data-on="click:quickMood-a0" data-a0="${m.key}" type="button" class="quick-mood${picked.has(m.key)?' on':''}" aria-pressed="${picked.has(m.key)}">${moodSvg(m.key,30)}<span>${esc(m.label)}</span></button>`).join('')}<button data-on="click:moodOwn" type="button" class="quick-mood${marks.some(ownMood)?' on':''}"><i class="ico pen"></i><span>Свое слово</span></button></div>
     ${cur?`<div class="mpick saved-state" role="status">${moodSvg(S.mood,36)}<div><b>Сегодня — ${esc(labels.join(', '))}</b><small>Сохранено · ${fmtDay(S.day.date)}. ${labels.length>1?'Повторное нажатие снимает отметку':'Можно отметить еще или снять'}</small></div></div>`:''}
     <div class="mood-own-row" ${moodUI.ownOpen?'':'hidden'}><label for="mood-own">Свое настроение</label><div class="row"><input data-on="input:moodUI-own-value keydown:if-event-key-Enter-pickOwnMood" id="mood-own" aria-label="Свое настроение" maxlength="24" placeholder="Например: собранно" value="${esc(moodUI.own??(marks.map(ownMood).find(Boolean)||''))}"><button data-on="click:pickOwnMood" class="btn sm" aria-label="Сохранить свое настроение">Сохранить</button></div></div>
-    <div class="utility-actions"><button data-on="click:moodDetails" type="button" class="btn ghost sm">${cur?'Хотите назвать точнее?':'Назвать точнее'}</button><button data-on="click:moodDetails-all" type="button" class="btn ghost sm">Все эмоции</button></div>
+    <div class="utility-actions"><button data-on="click:moodDetails" type="button" class="btn ghost sm">${cur?'Хотите назвать точнее?':'Назвать точнее'}</button><button data-on="click:moodDetails-all" type="button" class="btn ghost sm">Все эмоции</button><button data-on="click:openWidget-hmood" type="button" class="btn ghost sm">История настроений</button></div>
     <div id="mood-detail" ${moodUI.precision?'':'hidden'}><div class="segmented" role="tablist" aria-label="Выбор эмоций"><button data-on="click:moodMode-families" role="tab" aria-selected="${moodUI.mode==='families'}">Основные эмоции</button><button data-on="click:moodMode-all" role="tab" aria-selected="${moodUI.mode==='all'}">Все эмоции</button></div>
     ${moodUI.mode==='families'?`
       <div id="mood-shades" class="mood-shades" ${selected?'':'hidden'}><p>${selected?esc(fams[selected][0]):''} · что ближе?</p><div class="chips flow">${list.filter(m=>m.family===selected).map(chip).join('')}</div></div>

@@ -14,11 +14,11 @@ export async function checkUsabilityUI({browser,base,owner}){
   const capture=async label=>{if(process.env.LUNARIO_QA_SHOTS){await page.waitForFunction(()=>!document.getAnimations().some(a=>a.playState==='running'&&a.effect?.target?.classList?.contains('command-enter')));await mkdir(process.env.LUNARIO_QA_SHOTS,{recursive:true});await page.screenshot({path:join(process.env.LUNARIO_QA_SHOTS,label+'.png'),fullPage:false});}};
   try{
     /* плитки инструментов на главной видны только по выбору — включаем все, сценарий открывает их по названию */
-    { const pr=(await owner.json('/preferences')).preferences; await owner.json('/preferences','POST',{...pr,tools:['gratitude','habits','askesis','wishes','hmood']}); }
-    await page.goto(base+'/');await page.waitForSelector('#v-home.on');await page.waitForFunction(()=>CAT&&CAT.tools&&!document.querySelector('#v-history [data-feature=habits]').hidden);
+    { const pr=(await owner.json('/preferences')).preferences; await owner.json('/preferences','POST',{...pr,tools:(await owner.json('/catalog')).tools.map(t=>t.key)}); }   /* «все» — из каталога */
+    await page.goto(base+'/');await page.waitForSelector('#v-home.on');await page.waitForFunction(()=>CAT&&CAT.tools);   /* плитки практик видны всегда (19.09) */
     const data=await owner.json('/me');
     assert.equal(await page.locator('#h-wish').innerText(),data.day.set.text);
-    assert.ok((await page.locator('#h-wish').innerText()).endsWith(', '+data.user.name));
+    assert.ok(!/[{}]/.test(await page.locator('#h-wish').innerText()),'no unfilled placeholder in the statement');   /* обращение по имени — только если в настрой.txt есть {Имя}; сейчас таких строк нет */
     await page.waitForFunction(()=>S.habitsReady&&S.habitsCount===2);   /* плашки практик без подписей о состоянии — ждем сам статус */
     await open('habits');await page.locator('#habit-list .hb-check').first().waitFor();
     assert.equal(await page.locator('#habit-list .hb-check').count(),2);
@@ -42,7 +42,7 @@ export async function checkUsabilityUI({browser,base,owner}){
     await open('mood');await page.getByRole('button',{name:'Назвать точнее',exact:true}).click();await page.locator('.emotion-family').first().waitFor();
     assert.equal(await page.locator('.emotion-family').count(),8);
     assert.equal(await page.locator('#t-moods .mchip').count(),0);
-    await page.getByRole('button',{name:'Своё слово',exact:true}).click();
+    await page.getByRole('button',{name:'Свое слово',exact:true}).click();
     await page.locator('#mood-own').fill('Тихое любопытство');
     await page.locator('.emotion-family').first().click();
     assert.equal(await page.locator('#mood-shades .mchip').count(),3);
@@ -65,19 +65,19 @@ export async function checkUsabilityUI({browser,base,owner}){
     await open('gratitude');await page.locator('#gr-text').waitFor();
     assert.equal(await page.locator('#gr-box .practice-question').innerText(),'Кому и за что я благодарна сегодня?');
     await page.locator('#gr-text').fill('Подруге за разговор');
-    await page.getByRole('button',{name:'Сохранить',exact:true}).click();
+    await page.locator('#gr-box').getByRole('button',{name:'Сохранить',exact:true}).click();
     await page.locator('#gr-box .saved-state').waitFor();
     const saved=(await owner.json('/journal?kind=gratitude')).items[0];
     assert.equal(saved.day,day);assert.equal(await page.locator('#gr-text').count(),0);
     await page.getByRole('button',{name:'Изменить запись',exact:true}).click();
     await page.locator('#gr-text').fill('Подруге за тёплый разговор');
     await page.route('**/api/journal',route=>route.request().method()==='PATCH'?route.fulfill({status:503,json:{error:'test_unavailable'}}):route.continue());
-    await page.getByRole('button',{name:'Сохранить',exact:true}).click();
+    await page.locator('#gr-box').getByRole('button',{name:'Сохранить',exact:true}).click();
     await page.waitForFunction(()=>!gratitudeSaving);
     assert.equal(await page.locator('#gr-text').inputValue(),'Подруге за тёплый разговор');
     await close();await open('gratitude');await page.locator('#gr-text').waitFor();
     assert.equal(await page.locator('#gr-text').inputValue(),'Подруге за тёплый разговор');
-    await page.unroute('**/api/journal');await page.getByRole('button',{name:'Сохранить',exact:true}).click();
+    await page.unroute('**/api/journal');await page.locator('#gr-box').getByRole('button',{name:'Сохранить',exact:true}).click();
     await page.locator('#gr-box .saved-state').waitFor();
     const after=(await owner.json('/journal?kind=gratitude')).items;
     assert.equal(after.length,1);assert.equal(after[0].id,saved.id);assert.equal(after[0].day,saved.day);
@@ -100,7 +100,7 @@ export async function checkUsabilityUI({browser,base,owner}){
     await page.locator('#as-box .saved-state').waitFor();
     assert.ok(await page.locator('.observation textarea').isHidden());
     assert.equal((await owner.json('/askesis')).active[0].today.text,'Вечер стал спокойнее');
-    assert.ok(await page.locator('#as-box h3').first().evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>=20));
+    assert.ok(await page.locator('#as-box h3').first().evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>=16),'askesis title readable — compact panel headings are 16px (17.09)');
     await capture('askesis-mobile');await close();
 
     await open('tone');await page.locator('#tone-a').fill('Я могу двигаться в своём темпе');
@@ -113,17 +113,17 @@ export async function checkUsabilityUI({browser,base,owner}){
     await page.locator('.wg-x').focus();await page.keyboard.press('Shift+Tab');
     assert.ok(await page.evaluate(()=>document.querySelector('#wg').contains(document.activeElement)));
     await close();
-    await page.evaluate(()=>go('history'));await page.locator('#v-history').getByRole('button',{name:'Дневник привычек',exact:true}).click();
+    await page.evaluate(()=>go('history'));await page.locator('#diary-tools [data-on="click:openWidget-habits"]').click();   /* плитка «Привычки» (v103) */
     await close();
-    assert.equal(await page.evaluate(()=>document.activeElement.getAttribute('aria-label')),'Дневник привычек');
+    assert.equal(await page.evaluate(()=>document.activeElement.getAttribute('data-on')),'click:openWidget-habits','focus returns to the tile that opened the page');
 
     for(const [width,height] of [[320,568],[390,844],[844,390],[1440,900]]){
       await page.setViewportSize({width,height});await page.evaluate(()=>go('home'));
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
       await capture('home-'+width);
       for(const key of ['mood','habits','gratitude','askesis']){
-        await open(key);await page.locator(':is(#wg-tools,#practice-tools) .rem-summary').waitFor();
-        assert.equal(await page.locator(':is(#wg-tools,#practice-tools) .rem-body:visible').count(),0);
+        await open(key);   /* строк напоминаний у панелей больше нет — три напоминания живут в Аккаунте */
+        assert.equal(await page.locator(':is(#wg-tools,#practice-tools) .rem-summary').count(),0);
         assert.equal(await page.locator('#wg-body [data-rem]').count(),0);
         assert.ok(await page.evaluate(()=>{const el=document.querySelector('#v-practice.on')||document.querySelector('.wg');return el.scrollWidth<=el.clientWidth+1;}),key+' modal overflow');
         await close();
@@ -132,6 +132,6 @@ export async function checkUsabilityUI({browser,base,owner}){
     await page.emulateMedia({reducedMotion:'reduce'});await open('habits');
     assert.equal(await page.locator('.wg').evaluate(el=>getComputedStyle(el).animationName),'none');
     assert.deepEqual(errors,[]);
-    console.log('PASS: calm home/statuses, one habit checklist, free rhythm/draft retention, 8 mood families/all 32 emotions, gratitude edit/no duplicate/date preservation, optional askesis notes, saved daily answer, compact reminders, keyboard focus and four responsive sizes.');
+    console.log('PASS: calm home/statuses, one habit checklist, free rhythm/draft retention, 8 mood families/all 32 emotions, gratitude edit/no duplicate/date preservation, optional askesis notes, saved daily answer, no reminder rows in panels, keyboard focus and four responsive sizes.');
   }finally{await ctx.close();}
 }

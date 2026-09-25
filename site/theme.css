@@ -60,6 +60,7 @@
   --radius-control:var(--r-m);
   --radius-panel:var(--r-xl);
   --read-size:18px;
+  --fs-field:16px;   /* шрифт полей ввода: меньше 16px — iPhone (Safari и оболочка) приближает страницу при нажатии на поле */
   --sp:cubic-bezier(.2,.85,.3,1);
   --t-fast:120ms;
   --t:180ms;

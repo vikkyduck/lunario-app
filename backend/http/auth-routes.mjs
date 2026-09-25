@@ -1,5 +1,7 @@
 /* Вход по коду на почту, перенос гостевых записей, выход, удаление истории и аккаунта.
    Тонкий HTTP-слой поверх server.mjs: возвращает true, если запрос обработан. */
+/* Код из письма — одно правило на вход и удаление: не режем (раньше clean(code, 6) превращал «1234567» в подходящий «123456») */
+const codeOf = (b) => typeof b.code === 'string' ? b.code.trim() : '';
 export function createAuthRoutes({ allowRate, checkLoginCode, clean, clearHistory, clearSessionCookie, clientIp, codeRate, codeRateAll, codeRateEmail, dayPack, db, deleteAccount, deleteMail, guestRecordCounts, issueLoginCode, json, logError, loginMail, mailLive, offerTransfer, parseCookies, publicUser, RATE_WINDOW_MS, readBody, readOffer, knowledgeRebuild, sendMail, setSessionCookie, sha, transferGuestRecords, userById, verifyLogin, verifyRate }) {
   return async function authRoutes({ p, req, res, url, u, d }) {
     /* ── вход по коду на почту ── */
@@ -33,7 +35,7 @@ export function createAuthRoutes({ allowRate, checkLoginCode, clean, clearHistor
          Все остальное — проверка, привязка аккаунта, новая сессия, погашение кода — одной транзакцией в identity.mjs:
          отказ посередине больше не оставляет человека без кода и без входа. */
       const r = verifyLogin({
-        email, code: typeof b.code === 'string' ? b.code.trim() : '',
+        email, code: codeOf(b),
         guest: u, ua: req.headers['user-agent'], currentToken: parseCookies(req).lunario_app,
         /* анкету, заполненную только что на этом устройстве, переносим в найденный аккаунт — она про того же человека */
         profileFields: { sql: `UPDATE users SET name=?, birth=?, birth_time=?, city=?, city_region=?, lat=?, lon=?, tz=?, onboarded=1,
@@ -94,7 +96,7 @@ export function createAuthRoutes({ allowRate, checkLoginCode, clean, clearHistor
     if (p === '/api/account' && req.method === 'DELETE') {
       if (u.email) {
         const b = await readBody(req).catch(() => ({}));
-        const bad = checkLoginCode(u.email, clean(b.code, 6), 'delete');
+        const bad = checkLoginCode(u.email, codeOf(b), 'delete');
         if (bad) return json(res, bad === 'too_many' ? 429 : 400, { ok: false, error: bad });
       }
       deleteAccount(db, u);

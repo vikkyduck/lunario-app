@@ -49,9 +49,9 @@ export async function checkDesign({browser,base,owner}){
     await page.evaluate(id=>supThread(id),ticket.id);assert.equal(await page.locator('#sup-reply').inputValue(),'Несохранённый ответ');await page.unroute('**/api/support/ticket?*');
     await close();await page.evaluate(()=>openWidget('support'));await page.locator('#sup-text').waitFor();await page.evaluate(id=>supThread(id),ticket.id);await page.locator('#sup-reply').waitFor();assert.equal(await page.locator('#sup-reply').inputValue(),'Несохранённый ответ');await close();
 
-    const panes=['card','dayrune','mood','worry','day','tone','gratitude','journal','habits','askesis','wishes','sky','lunar','hmood','hentries','week','year','birthnum','compat','natal','edit','remind','support','invite','appinfo','terms','tools','appearance'];
+    const panes=['card','dayrune','mood','worry','day','tone','gratitude','habits','askesis','wishes','sky','lunar','hmood','hentries','week','year','birthnum','compat','natal','edit','remind','support','invite','appinfo','terms','appearance'];   /* journal и tools сняты в v97 */
     for(const theme of ['light','dark'])for(const [width,height] of [[320,568],[390,844],[1440,900]]){
-      await page.setViewportSize({width,height});await page.evaluate(t=>applyTheme(t),theme);
+      await page.setViewportSize({width,height});await page.evaluate(t=>applyTheme(t),theme);await page.waitForFunction(()=>document.documentElement.classList.contains('framed')===matchMedia('(min-width: 700px)').matches);   /* корпус телефона (html.framed) boot.js снимает по событию matchMedia — не сразу после смены размера */
       for(const view of ['home','ask','history','about','account']){
         await page.evaluate(v=>{XP.scroll[v]=0;go(v);},view);await ready();await fit(theme+' '+width+' '+view);
         assert.equal(await page.locator('.app-nav [aria-current=page]').count(),view==='account'?0:1);   /* аккаунт и новости — не вкладки */
@@ -60,8 +60,7 @@ export async function checkDesign({browser,base,owner}){
       for(const key of panes){
         await page.evaluate(k=>openWidget(k),key);await ready();await fit(theme+' '+width+' '+key);
         if(key==='remind')assert.ok(await page.locator('.rem-head .sw').first().evaluate(e=>e.getBoundingClientRect().height>=44),'Switch has a usable touch target');
-        if(width===390&&['mood','habits','askesis','journal','tone','remind','edit','wishes'].includes(key))await shot(theme+'-'+key);
-        if(key==='tools'&&width<760){const rect=await page.locator('.wg').boundingBox();assert.ok(rect.y>=0&&rect.y+rect.height<=height+1,'short sheet fits '+key);}
+        if(width===390&&['mood','habits','askesis','tone','remind','edit','wishes'].includes(key))await shot(theme+'-'+key);
         await close();
       }
       for(const mode of ['yesno','rune','spread']){await page.evaluate(m=>openAsk(m),mode);await page.locator('#a-q').waitFor();await ready();await fit(theme+' '+width+' '+mode);await close();}
@@ -70,7 +69,7 @@ export async function checkDesign({browser,base,owner}){
     assert.ok(await page.locator('#o-form .field label').first().evaluate(e=>parseFloat(getComputedStyle(e).fontSize)>=15));await shot('onboarding');
     await page.evaluate(()=>go('hello'));await ready();await fit('welcome');assert.ok(await page.locator('.heromoon img').evaluate(e=>e.complete&&e.naturalWidth>0));await shot('welcome');
     await page.evaluate(()=>openLogin());await ready();await fit('email login');await shot('login');
-    await page.evaluate(()=>go('history'));await page.emulateMedia({reducedMotion:'reduce'});await page.locator('#v-history [data-feature=habits]').hover();assert.equal(await page.locator('[data-feature=habits]').evaluate(e=>getComputedStyle(e).transform),'none');
+    await page.evaluate(()=>go('history'));await page.emulateMedia({reducedMotion:'reduce'});const tile=page.locator('#diary-tools .wid').first();await tile.hover();assert.equal(await tile.evaluate(e=>getComputedStyle(e).transform),'none');   /* плитки практик без data-feature с v89 */
     assert.deepEqual(errors,[]);
     if(folder)await writeFile(join(folder,'design-coverage.json'),JSON.stringify({coverage,errors},null,2));
     console.log('PASS: '+coverage.length+' design screens in both themes; associated labels, no horizontal overflow, short settings, editable askesis date, support draft/caret across refresh and failure, all original destinations, reduced motion.');
