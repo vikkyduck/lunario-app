@@ -56,7 +56,7 @@ export function createKnowledge({ db, seal, open, C, signOf, destinyNum, persona
     const birthOk = /^\d{4}-\d{2}-\d{2}$/.test(u.birth || '');
     const sign = birthOk ? signOf(u.birth) : null;
     const doc = {
-      name: u.name || '', birth: u.birth || '', birthTime: u.birth_time || '', city: u.city || '', region: u.city_region || '', tz: u.tz || '',
+      name: u.name || '', birth: u.birth || '', birthTime: u.birth_time || '', city: u.city || '', region: u.city_region || '', tz: u.tz || '', home: u.home_city || '',
       age: birthOk ? ageBand(u.birth) : '', since: String(u.created_at || '').slice(0, 10), streak: u.streak || 0,
       sign: sign ? { name: sign.name, element: ELEMENT[sign.name] || '', trait: sign.trait } : null,
       numerology: null, natal: null, lunarBirth: null,

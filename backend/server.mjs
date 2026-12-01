@@ -1,3 +1,4 @@
+import { createBacklogTelegram } from './backlog-telegram.mjs';
 /* Лунарио — веб-приложение (PWA). Zero-dependency Node >=22.5 (node:sqlite).
    Слушает 127.0.0.1, за nginx. Своя папка и свой порт — не пересекается с лендингом.
    Аккаунт анонимный: httpOnly-cookie с токеном, e-mail можно привязать позже. */
@@ -24,7 +25,7 @@ import { createMoods } from './moods.mjs';
 import { createReceipts } from './receipts.mjs';
 import { createMutation } from './mutation.mjs';
 import { validTz, userTz, userDay, localMoment } from './clock.mjs';
-import { placeOf, placeForTz } from './place.mjs';
+import { placeOf, MOSCOW_PLACE } from './place.mjs';
 /* версия каталога — по дате последней правки текстов: экран перезапрашивает каталог, когда тексты обновились */
 const catalogVersion = () => { try { return String(Math.floor(Math.max(statSync(new URL('./content.mjs', import.meta.url)).mtimeMs, ...readdirSync(CONTENT_DIR).filter(f=>f.endsWith('.txt')).map(f=>statSync(join(CONTENT_DIR,f)).mtimeMs)) / 1000)); } catch { return '2026-09-15'; } };
 import { findCities, cityByName, tzOffsetMinutes } from './cities.mjs';
@@ -127,6 +128,11 @@ initReminders(db, { habitList: (uid, d) => habitList(uid, d), askesisList: (uid,
 initCabinet(db);   /* таблицы кабинетов; колонки users ведет schema.mjs */
 initReports(db, DATA_DIR);
 W.initWorkspace(db, DATA_DIR, seal, open_);
+const backlogTelegram = createBacklogTelegram({ db,
+  token: process.env.TELEGRAM_BACKLOG_BOT_TOKEN || '', chatId: process.env.TELEGRAM_BACKLOG_CHAT_ID || '',
+  cabinetUrl: `${PUBLIC_BASE}${BASE}/cabinet`,
+});
+backlogTelegram.start();
 /* Отчеты, дашборд кабинета и полная выгрузка — в отдельном потоке с ограниченной очередью (job-runner.mjs, F09, F10): SQLite синхронна,
    и один отчет или выгрузка года записей не должны задерживать запросы приложения. Выгрузок в очереди — не больше 4 */
 const Reports = createJobRunner({ dataDir: DATA_DIR, maxByKind: { export: 4 }, inline: { overview, report, export: (userId, format) => exportInline(userId, format) } });
@@ -331,7 +337,7 @@ function dayPack(u, day) {
     // освещенность диска, а не доля цикла: при фазе 0.65 диск освещен на 79 %, не на 65
     moonPct: moon.illumination,
     moonSign: moonSignNow(),                    // транзитная Луна сейчас: «в Рыбах»
-    moonNext: moonNext(userTz(u)),              // ближайшие новолуние и полнолуние — даты в поясе человека (устройство → анкета → Москва)
+    moonNext: moonNext(placeOf(u).tz),          // ближайшие новолуние и полнолуние — даты в поясе города проживания (place.mjs), иначе по Москве
     card: cardOfDay(u, day),
     sign: sign ? sign.name : '',
     forecast: sign
@@ -453,6 +459,7 @@ const publicUser = (u) => ({
   id: u.id, refCode: u.onboarded ? refCodeOf(u) : '',
   name: u.name, birth: u.birth, birthTime: u.birth_time, city: u.city,
   region: u.city_region || '', lat: u.lat ?? null, lon: u.lon ?? null, tz: u.tz || '',
+  home: { city: u.home_city || '', region: u.home_region || '', found: u.home_lat != null },   /* город проживания (place.mjs) */
   tzOffset: u.tz && u.birth ? tzOffsetMinutes(u.tz, `${u.birth}T${u.birth_time || '12:00'}:00`) : null,
   natalReady: !!(u.birth && u.lat != null && u.birth_time),
   signedIn: !!u.email,
@@ -604,13 +611,13 @@ const server = createServer(async (req, res) => {
       return json(res, 200, { ok: true, name: firstName(host.name) });
     }
 
-    /* Строка сегодняшнего дня на приветствии — до анкеты: фаза, лунный день и его тема по опорному городу пояса устройства (X-Tz),
-       без заголовка (лендинг) — по Москве. Личного нет, кэш десять минут — отдельно на каждый пояс */
+    /* Строка сегодняшнего дня на приветствии — до анкеты, по Москве (города проживания еще нет — place.mjs): фаза, лунный день и его тема.
+       Личного нет, кэш десять минут */
     if (p === '/api/hello' && req.method === 'GET') {
       let lunar = null;
-      try { const at = placeForTz(req.headers['x-tz']), ld = lunarDay(Date.now(), at.lat, at.lon); if (ld) lunar = { n: ld.n, title: (C.LUNAR_DAYS[ld.n - 1] || [''])[0] }; } catch { /* без лунного дня строка короче */ }
+      try { const ld = lunarDay(Date.now(), MOSCOW_PLACE.lat, MOSCOW_PLACE.lon); if (ld) lunar = { n: ld.n, title: (C.LUNAR_DAYS[ld.n - 1] || [''])[0] }; } catch { /* без лунного дня строка короче */ }
       const m = moonState(Date.now());
-      res.setHeader('Cache-Control', 'public, max-age=600'); res.setHeader('Vary', 'X-Tz');
+      res.setHeader('Cache-Control', 'public, max-age=600');
       return json(res, 200, { ok: true, moon: m.name, moonPhase: +m.cycle.toFixed(3), lunar, ui: { ...C.UI } });
     }
 
@@ -733,10 +740,15 @@ const server = createServer(async (req, res) => {
         if (b.consent !== true) return json(res, 400, { ok: false, error: 'no_consent' });
         const cityName = clean(b.city, 60);
         const geo = cityName ? cityByName(cityName) : null;   // координаты подставляются по названию
+        /* город проживания — необязательный («В каком городе вы живете?»): пусто — лунное по Москве; клиент без поля home его не трогает */
+        const homeName = typeof b.home === 'string' ? clean(b.home, 60) : null, home = homeName ? cityByName(homeName) : null;
         mutate(u.id, () => { db.prepare('UPDATE users SET name=?, birth=?, birth_time=?, city=?, city_region=?, lat=?, lon=?, tz=?, onboarded=1, consent_version=?, consent_ts=? WHERE id=?')
           .run(clean(b.name, 60), birth, clean(b.birthTime, 5), geo ? geo.name : cityName,
                geo ? [geo.region, geo.country].filter(Boolean).join(', ') : '', geo ? geo.lat : null, geo ? geo.lon : null, geo ? geo.tz : '',
-               CONSENT_VERSION, nowISO(), u.id); return { ok: true }; });   /* анкета — часть «Обо мне» в базе знаний: ревизия вместе с записью (F04) */
+               CONSENT_VERSION, nowISO(), u.id);
+          if (homeName !== null) db.prepare('UPDATE users SET home_city=?, home_region=?, home_lat=?, home_lon=?, home_tz=? WHERE id=?')
+            .run(home ? home.name : homeName, home ? [home.region, home.country].filter(Boolean).join(', ') : '', home ? home.lat : null, home ? home.lon : null, home ? home.tz : '', u.id);
+          return { ok: true }; });   /* анкета — часть «Обо мне» в базе знаний: ревизия вместе с записью (F04) */
         if (!u.onboarded) track(u, 'onboard_done', '');
         const fresh = userById(u.id);
         try { Knowledge.rebuild(fresh, d, ['profile']); } catch (e) { logError('knowledge', e.message); }   /* анкета изменилась — «Обо мне» с натальной картой пересобирается сразу */
@@ -753,7 +765,7 @@ const server = createServer(async (req, res) => {
       if (await weekRoutes({ p, req, res, url, u, d })) return;
 
       /* ── на небе: сейчас и ближайшие недели ── */
-      if (p === '/api/sky' && req.method === 'GET') return json(res, 200, skyCached(userTz(u)));
+      if (p === '/api/sky' && req.method === 'GET') return json(res, 200, skyCached(placeOf(u).tz));   /* даты событий — в поясе города проживания, иначе по Москве */
 
       /* ── база знаний: папка документов о человеке — для ИИ, выгрузки и «на себе» в кабинете; экраны ее не читают ── */
       if (p === '/api/knowledge' && req.method === 'GET') { const doc = url.searchParams.get('doc'); if (!doc) return json(res, 200, { docs: Knowledge.list(u, d) }); const data = Knowledge.read(u, doc, d); return data ? json(res, 200, { doc, data }) : json(res, 404, { ok: false, error: 'not_found' }); }

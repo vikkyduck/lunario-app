@@ -167,7 +167,7 @@ export function personalExportPdf(data, { moodName = (m) => m, topicTitle = (k) 
   }
   flow.kv('Имя', name);
   flow.kv('Дата рождения', p.birth ? fmtDay(p.birth) + (p.birthTime ? `, ${p.birthTime}` : '') : '');
-  flow.kv('Город', p.city);
+  flow.kv('Город рождения', p.city); if (p.homeCity) flow.kv('Город проживания', p.homeCity);
   flow.kv('Почта', p.email);
   flow.kv('Фото', p.photo ? 'загружено' : '');
 

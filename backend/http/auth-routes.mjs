@@ -38,9 +38,10 @@ export function createAuthRoutes({ allowRate, checkLoginCode, clean, clearHistor
         email, code: codeOf(b),
         guest: u, ua: req.headers['user-agent'], currentToken: parseCookies(req).lunario_app,
         /* анкету, заполненную только что на этом устройстве, переносим в найденный аккаунт — она про того же человека */
-        profileFields: { sql: `UPDATE users SET name=?, birth=?, birth_time=?, city=?, city_region=?, lat=?, lon=?, tz=?, onboarded=1,
+        profileFields: { sql: `UPDATE users SET name=?, birth=?, birth_time=?, city=?, city_region=?, lat=?, lon=?, tz=?,
+                               home_city=?, home_region=?, home_lat=?, home_lon=?, home_tz=?, onboarded=1,
                                consent_version=?, consent_ts=? WHERE id=?`,
-          values: (g, id) => [g.name, g.birth, g.birth_time, g.city, g.city_region, g.lat, g.lon, g.tz, g.consent_version, g.consent_ts, id] },
+          values: (g, id) => [g.name, g.birth, g.birth_time, g.city, g.city_region, g.lat, g.lon, g.tz, g.home_city, g.home_region, g.home_lat, g.home_lon, g.home_tz, g.consent_version, g.consent_ts, id] },
         countGuestRecords: (id) => guestRecordCounts(db, id),
         transferOffer: (guestId, accountId) => offerTransfer(guestId, accountId),
       });
